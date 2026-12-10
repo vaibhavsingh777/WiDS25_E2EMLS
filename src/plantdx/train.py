@@ -51,6 +51,8 @@ def rng_state() -> dict:
     st = {"python": random.getstate(), "numpy": np.random.get_state(), "torch": torch.get_rng_state()}
     if torch.cuda.is_available():
         st["cuda"] = torch.cuda.get_rng_state_all()
+    if torch.backends.mps.is_available():
+        st["mps"] = torch.mps.get_rng_state()
     return st
 
 
@@ -59,7 +61,9 @@ def set_rng_state(st: dict) -> None:
     np.random.set_state(st["numpy"])
     torch.set_rng_state(st["torch"].cpu())
     if "cuda" in st and torch.cuda.is_available():
-        torch.cuda.set_rng_state_all(st["cuda"])
+        torch.cuda.set_rng_state_all([t.cpu() for t in st["cuda"]])
+    if "mps" in st and torch.backends.mps.is_available():
+        torch.mps.set_rng_state(st["mps"].cpu())
 
 
 def atomic_save(obj: dict, path: Path) -> None:
