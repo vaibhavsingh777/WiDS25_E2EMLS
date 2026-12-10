@@ -1,0 +1,84 @@
+{
+  "version": "v2",
+  "seed": 1234,
+  "num_classes": 38,
+  "steps": [
+    {
+      "step": "scan_plantvillage",
+      "count": 54305
+    },
+    {
+      "step": "drop_unreadable",
+      "removed": 0,
+      "remaining": 54305
+    },
+    {
+      "step": "drop_exact_cross_class_duplicates",
+      "removed": 0,
+      "remaining": 54305,
+      "conflict_hashes": 0
+    }
+  ],
+  "near_duplicates": {
+    "max_hamming_bits": 4,
+    "pairs_compared": 6893417,
+    "groups_with_duplicates": 260,
+    "images_in_duplicate_groups": 545,
+    "largest_group": 8,
+    "cross_class_groups": 24,
+    "cross_class_examples": [
+      [
+        "Apple___healthy",
+        "Orange___Haunglongbing_(Citrus_greening)"
+      ],
+      [
+        "Apple___healthy",
+        "Soybean___healthy"
+      ],
+      [
+        "Apple___healthy",
+        "Tomato___Bacterial_spot"
+      ],
+      [
+        "Blueberry___healthy",
+        "Tomato___Tomato_Yellow_Leaf_Curl_Virus"
+      ],
+      [
+        "Blueberry___healthy",
+        "Soybean___healthy"
+      ],
+      [
+        "Blueberry___healthy",
+        "Tomato___Tomato_Yellow_Leaf_Curl_Virus"
+      ],
+      [
+        "Cherry_(including_sour)___Powdery_mildew",
+        "Corn_(maize)___Northern_Leaf_Blight"
+      ],
+      [
+        "Cherry_(including_sour)___healthy",
+        "Orange___Haunglongbing_(Citrus_greening)"
+      ],
+      [
+        "Cherry_(including_sour)___healthy",
+        "Tomato___Leaf_Mold"
+      ],
+      [
+        "Grape___Black_rot",
+        "Grape___Esca_(Black_Measles)"
+      ]
+    ]
+  },
+  "split_counts": {
+    "train": 37982,
+    "test": 8162,
+    "val": 8161
+  },
+  "missing_segmented": 0,
+  "plantdoc": {
+    "scanned": 2572,
+    "kept": 2572,
+    "mapped_classes": 28
+  },
+  "dropped_total": 0
+}
