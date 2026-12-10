@@ -81,3 +81,18 @@ def test_near_duplicate_groups_match_bruteforce():
         for j in range(i + 1, len(hashes)):
             if (hashes[i] ^ hashes[j]).bit_count() <= 4:
                 assert gids[i] == gids[j]
+
+
+def test_segmented_lookup_handles_missing_uuid_prefix(tmp_path):
+    from plantdx.data.manifest import segmented_index, segmented_path
+
+    color, seg = tmp_path / "color" / "Corn", tmp_path / "seg" / "Corn"
+    color.mkdir(parents=True)
+    seg.mkdir(parents=True)
+    (color / "RS_Rust 1.JPG").touch()
+    (color / "abc___RS_X 2.JPG").touch()
+    (seg / "uuid1___RS_Rust 1_final_masked.jpg").touch()
+    (seg / "abc___RS_X 2_final_masked.jpg").touch()
+    idx = segmented_index(tmp_path / "seg")
+    assert segmented_path(color / "RS_Rust 1.JPG", tmp_path / "color", idx).name.startswith("uuid1")
+    assert segmented_path(color / "abc___RS_X 2.JPG", tmp_path / "color", idx).name.startswith("abc")

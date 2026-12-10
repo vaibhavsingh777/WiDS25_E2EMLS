@@ -85,10 +85,32 @@ def list_images(folder: Path) -> list[Path]:
     return sorted(p for p in folder.rglob("*") if p.suffix.lower() in IMG_EXTS and p.is_file())
 
 
-def segmented_path(color_path: Path, color_root: Path, seg_root: Path) -> Path | None:
-    rel = color_path.relative_to(color_root)
-    cand = seg_root / rel.parent / f"{rel.stem}_final_masked.jpg"
-    return cand if cand.exists() else None
+def segmented_index(seg_root: Path) -> dict[tuple[str, str], Path]:
+    """(class, key) -> segmented file. Keys: full stem, and the part after '<uuid>___'.
+
+    Some colour folders (e.g. Corn common rust) dropped the uuid prefix that their
+    segmented counterparts still carry, so both keys are indexed.
+    """
+    index: dict[tuple[str, str], Path] = {}
+    ambiguous: set[tuple[str, str]] = set()
+    for f in seg_root.rglob("*_final_masked.jpg"):
+        stem = f.name[: -len("_final_masked.jpg")]
+        keys = {stem}
+        if "___" in stem:
+            keys.add(stem.split("___", 1)[1])
+        for k in keys:
+            key = (f.parent.name, k)
+            if key in index and index[key] != f:
+                ambiguous.add(key)
+            index[key] = f
+    for key in ambiguous:  # never guess between two candidates
+        index.pop(key, None)
+    return index
+
+
+def segmented_path(color_path: Path, color_root: Path, seg_index: dict[tuple[str, str], Path]) -> Path | None:
+    cls, stem = color_path.parent.name, color_path.stem
+    return seg_index.get((cls, stem)) or seg_index.get((cls, stem.split("___", 1)[-1]))
 
 
 def group_stratified_split(labels: list[str], groups: list[str], seed: int) -> list[str]:
@@ -151,13 +173,14 @@ def build(raw: Path, out: Path, version: str, seed: int, mapping_path: Path, wor
     with ProcessPoolExecutor(max_workers=workers) as ex:
         hashed = list(ex.map(dhash, [str(p) for p in paths], chunksize=256))
 
+    seg_index = segmented_index(seg_root)
     rows = []
     for p_str, h, err in hashed:
         p = Path(p_str)
         if err:
             dropped.append({"dataset": "plantvillage", "path": str(p.relative_to(raw)), "reason": f"unreadable: {err}"})
             continue
-        seg = segmented_path(p, color_root, seg_root)
+        seg = segmented_path(p, color_root, seg_index)
         rows.append(
             {
                 "path": str(p.relative_to(raw)),
