@@ -1,25 +1,17 @@
 [project]
 name = "plantdx"
-version = "0.1.0"
+version = "0.2.0"
 description = "Plant disease diagnosis: robust training, calibrated eval, federated learning and low-latency serving"
 authors = [{ name = "vaibhavsingh777" }]
 requires-python = ">=3.12"
 dependencies = [
+    # Core = what the inference service needs. No torch, so the Docker image stays small.
     "fastapi>=0.167.0",
-    "httpx>=0.29.0",
     "numpy>=2.5.5",
-    "onnx>=1.23.2",
     "onnxruntime>=1.32.0",
-    "onnxscript>=0.7.2",
-    "pandas>=3.1.2",
     "pillow>=13.0.0",
     "prometheus-client>=0.26.0",
     "python-multipart>=0.0.34",
-    "pyyaml>=6.0.4",
-    "scikit-learn>=1.10.0",
-    "timm>=1.0.32",
-    "torch>=2.15.0",
-    "torchvision>=0.29.2",
     "uvicorn[standard]>=0.56.0",
 ]
 
@@ -28,10 +20,26 @@ requires = ["uv_build>=0.13.13,<0.14.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
+# Training, evaluation and export (installed by default with `uv sync`; Docker skips it).
+train = [
+    "onnx>=1.23.2",
+    "onnxscript>=0.7.2",
+    "pandas>=3.1.2",
+    "pyyaml>=6.0.4",
+    "scikit-learn>=1.10.0",
+    "timm>=1.0.32",
+    "torch>=2.15.0",
+    "torchvision>=0.29.2",
+]
 dev = [
+    "httpx>=0.29.0",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
 ]
+
+[tool.uv]
+# `uv sync` installs everything; the Docker image uses --no-default-groups (service only).
+default-groups = ["dev", "train"]
 
 [tool.ruff]
 line-length = 120

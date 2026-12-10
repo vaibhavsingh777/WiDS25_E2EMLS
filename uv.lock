@@ -1110,57 +1110,62 @@ wheels = [
 
 [[package]]
 name = "plantdx"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "." }
+default-groups = ["dev", "train"]
 dependencies = [
     { name = "fastapi" },
-    { name = "httpx" },
     { name = "numpy" },
-    { name = "onnx" },
     { name = "onnxruntime" },
-    { name = "onnxscript" },
-    { name = "pandas" },
     { name = "pillow" },
     { name = "prometheus-client" },
     { name = "python-multipart" },
-    { name = "pyyaml" },
-    { name = "scikit-learn" },
-    { name = "timm" },
-    { name = "torch" },
-    { name = "torchvision" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.dev-dependencies]
 dev = [
+    { name = "httpx" },
     { name = "pytest" },
     { name = "ruff" },
+]
+train = [
+    { name = "onnx" },
+    { name = "onnxscript" },
+    { name = "pandas" },
+    { name = "pyyaml" },
+    { name = "scikit-learn" },
+    { name = "timm" },
+    { name = "torch" },
+    { name = "torchvision" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.167.0" },
-    { name = "httpx", specifier = ">=0.29.0" },
     { name = "numpy", specifier = ">=2.5.5" },
-    { name = "onnx", specifier = ">=1.23.2" },
     { name = "onnxruntime", specifier = ">=1.32.0" },
-    { name = "onnxscript", specifier = ">=0.7.2" },
-    { name = "pandas", specifier = ">=3.1.2" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "prometheus-client", specifier = ">=0.26.0" },
     { name = "python-multipart", specifier = ">=0.0.34" },
-    { name = "pyyaml", specifier = ">=6.0.4" },
-    { name = "scikit-learn", specifier = ">=1.10.0" },
-    { name = "timm", specifier = ">=1.0.32" },
-    { name = "torch", specifier = ">=2.15.0" },
-    { name = "torchvision", specifier = ">=0.29.2" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.56.0" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.7" },
+]
+train = [
+    { name = "onnx", specifier = ">=1.23.2" },
+    { name = "onnxscript", specifier = ">=0.7.2" },
+    { name = "pandas", specifier = ">=3.1.2" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
+    { name = "scikit-learn", specifier = ">=1.10.0" },
+    { name = "timm", specifier = ">=1.0.32" },
+    { name = "torch", specifier = ">=2.15.0" },
+    { name = "torchvision", specifier = ">=0.29.2" },
 ]
 
 [[package]]
