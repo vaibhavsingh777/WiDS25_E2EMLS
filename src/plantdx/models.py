@@ -6,8 +6,9 @@ import timm
 import torch.nn as nn
 
 
-def build_model(name: str, num_classes: int, pretrained: bool = True, freeze_backbone: bool = False,
-                drop_rate: float = 0.0) -> nn.Module:
+def build_model(
+    name: str, num_classes: int, pretrained: bool = True, freeze_backbone: bool = False, drop_rate: float = 0.0
+) -> nn.Module:
     model = timm.create_model(name, pretrained=pretrained, num_classes=num_classes, drop_rate=drop_rate)
     if freeze_backbone:
         for p in model.parameters():

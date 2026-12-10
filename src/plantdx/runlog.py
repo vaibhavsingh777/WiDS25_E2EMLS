@@ -23,9 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def _git(*args: str) -> str:
     try:
-        return subprocess.run(
-            ["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=True
-        ).stdout.strip()
+        return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=True).stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
         return ""
 
@@ -113,21 +111,23 @@ class RunDir:
                 "or prefix the run name with 'debug_' for a short debug run."
             )
 
-    def write_provenance(self, config: dict[str, Any], data_inputs: dict[str, dict[str, Any]],
-                         launcher: Path | None = None) -> dict[str, str]:
+    def write_provenance(
+        self, config: dict[str, Any], data_inputs: dict[str, dict[str, Any]], launcher: Path | None = None
+    ) -> dict[str, str]:
         suffix = ".resume" if self.resumed else ""
         g = git_state()
         (self.path / f"git{suffix}.txt").write_text(
-            "\n".join(f"{k}: {v}" for k, v in g.items() if k != "status")
-            + f"\nstatus:\n{g['status'] or '(clean)'}\n"
+            "\n".join(f"{k}: {v}" for k, v in g.items() if k != "status") + f"\nstatus:\n{g['status'] or '(clean)'}\n"
         )
         if g["status"]:
             (self.path / f"git{suffix}.diff").write_text(_git("diff", "HEAD"))
         (self.path / f"command{suffix}.txt").write_text(
             f"cwd: {os.getcwd()}\nargv: {' '.join(sys.argv)}\n"
-            + "".join(f"{k}={'<set>' if 'KEY' in k or 'TOKEN' in k else v}\n"
-                      for k, v in os.environ.items()
-                      if k.startswith(("PYTORCH_", "OMP_", "WANDB_", "CUDA_")))
+            + "".join(
+                f"{k}={'<set>' if 'KEY' in k or 'TOKEN' in k else v}\n"
+                for k, v in os.environ.items()
+                if k.startswith(("PYTORCH_", "OMP_", "WANDB_", "CUDA_"))
+            )
         )
         if not self.resumed:
             (self.path / "config.json").write_text(json.dumps(config, indent=2, default=str))

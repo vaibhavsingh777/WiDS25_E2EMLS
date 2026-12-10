@@ -8,8 +8,9 @@ import torch.nn.functional as F
 from sklearn.metrics import confusion_matrix, f1_score
 
 
-def classification_report(y_true: np.ndarray, y_pred: np.ndarray, num_classes: int,
-                          labels_present_only: bool = False) -> dict:
+def classification_report(
+    y_true: np.ndarray, y_pred: np.ndarray, num_classes: int, labels_present_only: bool = False
+) -> dict:
     labels = np.unique(y_true) if labels_present_only else np.arange(num_classes)
     cm = confusion_matrix(y_true, y_pred, labels=np.arange(num_classes))
     support = cm.sum(axis=1)
@@ -34,7 +35,7 @@ def expected_calibration_error(probs: np.ndarray, y_true: np.ndarray, n_bins: in
     correct = (pred == y_true).astype(np.float64)
     edges = np.linspace(0, 1, n_bins + 1)
     ece = 0.0
-    for lo, hi in zip(edges[:-1], edges[1:]):
+    for lo, hi in zip(edges[:-1], edges[1:], strict=True):
         m = (conf > lo) & (conf <= hi)
         if m.any():
             ece += m.mean() * abs(correct[m].mean() - conf[m].mean())
