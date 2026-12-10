@@ -5,7 +5,8 @@
 Env:
   PLANTDX_MODEL_DIR    directory with model_{fp32,int8}.onnx + meta.json (required)
   PLANTDX_VARIANT      int8 | fp32                       (default int8)
-  PLANTDX_MAX_BATCH    max dynamic batch size, 1 = off   (default 32)
+  PLANTDX_MAX_BATCH    max dynamic batch size, 1 = off   (default 1: on CPU, ORT already uses all cores at
+                       batch 1 and batching only added queueing delay in our benchmarks; raise it on GPU)
   PLANTDX_MAX_WAIT_MS  max time to wait filling a batch  (default 5)
   PLANTDX_MAX_QUEUE    queued requests before 503        (default 512)
   PLANTDX_THREADS      ORT intra-op threads, 0 = auto    (default 0)
@@ -94,7 +95,7 @@ async def lifespan(app: FastAPI):
     model = Model(model_dir, os.environ.get("PLANTDX_VARIANT", "int8"), int(os.environ.get("PLANTDX_THREADS", 0)))
     batcher = DynamicBatcher(
         model.infer,
-        max_batch=int(os.environ.get("PLANTDX_MAX_BATCH", 32)),
+        max_batch=int(os.environ.get("PLANTDX_MAX_BATCH", 1)),
         max_wait_ms=float(os.environ.get("PLANTDX_MAX_WAIT_MS", 5)),
         max_queue=int(os.environ.get("PLANTDX_MAX_QUEUE", 512)),
         on_batch=_record_batch,

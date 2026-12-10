@@ -14,8 +14,11 @@ RUN useradd --create-home --uid 10001 app
 WORKDIR /app
 COPY --from=build --chown=app /app/.venv /app/.venv
 COPY --chown=app ${MODEL_DIR}/meta.json ${MODEL_DIR}/model_int8.onnx ${MODEL_DIR}/model_fp32.onnx /models/
-ENV PATH=/app/.venv/bin:$PATH PLANTDX_MODEL_DIR=/models PLANTDX_VARIANT=int8 PYTHONUNBUFFERED=1
+# fp32 by default: static INT8 cost 2.2 pts (PlantVillage) / 5.1 pts (PlantDoc) accuracy for this model.
+# WEB_CONCURRENCY = uvicorn worker processes (preprocessing is GIL-bound; scale with processes).
+ENV PATH=/app/.venv/bin:$PATH PLANTDX_MODEL_DIR=/models PLANTDX_VARIANT=fp32 PLANTDX_THREADS=2 \
+    WEB_CONCURRENCY=4 PYTHONUNBUFFERED=1
 USER app
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s CMD python -c "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/readyz').status!=200)"
-CMD ["uvicorn", "plantdx.serve.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+CMD ["uvicorn", "plantdx.serve.app:app", "--host", "0.0.0.0", "--port", "8000"]
