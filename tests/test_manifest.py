@@ -96,3 +96,19 @@ def test_segmented_lookup_handles_missing_uuid_prefix(tmp_path):
     idx = segmented_index(tmp_path / "seg")
     assert segmented_path(color / "RS_Rust 1.JPG", tmp_path / "color", idx).name.startswith("uuid1")
     assert segmented_path(color / "abc___RS_X 2.JPG", tmp_path / "color", idx).name.startswith("abc")
+
+
+def test_augmentation_is_function_of_seed_epoch_idx(tmp_path):
+    import torch
+
+    from plantdx.data.dataset import ManifestDataset, train_transform
+
+    Image.new("RGB", (64, 64), (30, 120, 40)).save(tmp_path / "a.png")
+    rows = [{"path": "a.png", "label_idx": "0", "seg_path": ""}] * 3
+    ds = ManifestDataset(rows, tmp_path, train_transform(32), seed=5)
+    torch.manual_seed(0)
+    a = ds[1][0]
+    torch.manual_seed(999)  # global RNG must not matter
+    assert torch.equal(a, ds[1][0])
+    ds.set_epoch(1)
+    assert not torch.equal(a, ds[1][0])

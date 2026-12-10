@@ -136,7 +136,7 @@ class ManifestDataset(Dataset):
         try:
             img = Image.open(path).convert("RGB")
             if self.bg_replace_p > 0 and r.get("seg_path"):
-                rng = random.Random(hash((self.seed, self.epoch, idx)))
+                rng = random.Random(self.sample_seed(idx))
                 if rng.random() < self.bg_replace_p:
                     seg = Image.open(self.raw_root / r["seg_path"]).convert("RGB")
                     img = replace_background(img, seg, rng)
@@ -144,9 +144,17 @@ class ManifestDataset(Dataset):
             raise RuntimeError(f"failed to load sample {idx} ({path}): {e}") from e
         return img
 
+    def sample_seed(self, idx: int) -> int:
+        return hash((self.seed, self.epoch, idx)) % 2**63
+
     def __getitem__(self, idx: int):
         img = self.load_image(idx)
-        return self.transform(img), int(self.rows[idx]["label_idx"]), idx
+        # Augmentation is a pure function of (seed, epoch, idx): identical across worker
+        # counts and across kill/resume. fork_rng keeps the caller's global RNG untouched.
+        with torch.random.fork_rng(devices=[]):
+            torch.manual_seed(self.sample_seed(idx))
+            x = self.transform(img)
+        return x, int(self.rows[idx]["label_idx"]), idx
 
 
 def seed_worker(worker_id: int) -> None:

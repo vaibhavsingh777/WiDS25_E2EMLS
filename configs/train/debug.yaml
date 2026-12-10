@@ -1,0 +1,15 @@
+# Smoke test: tiny subset, few steps. Never report these numbers.
+run_name: debug_smoke
+data:
+  max_train_samples: 640
+  max_eval_samples: 256
+model:
+  name: mobilenetv3_large_100.ra_in1k
+train:
+  max_steps: 40
+  batch_size: 16
+  warmup_steps: 5
+  bg_replace_p: 0.5
+  num_workers: 2
+  log_every: 5
+  ckpt_every_steps: 10

@@ -1,0 +1,9 @@
+# Reference: lab-only augmentation. Expected to score high in-domain and drop on PlantDoc.
+run_name: mnv3_baseline
+model:
+  name: mobilenetv3_large_100.ra_in1k
+train:
+  epochs: 6
+  batch_size: 64
+  lr: 1.0e-3
+  bg_replace_p: 0.0
