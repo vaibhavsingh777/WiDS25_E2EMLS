@@ -1,0 +1,25 @@
+# personal
+*.pdf
+!Week1-5/**/*.pdf
+!legacy/**/*.pdf
+
+# data & runs (never committed; provenance is tracked via manifests + data.json)
+data/raw/
+data/cache/
+runs/
+artifacts/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# node
+node_modules/
+.next/
+
+.DS_Store
+.env
