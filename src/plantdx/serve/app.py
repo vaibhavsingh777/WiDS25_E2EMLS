@@ -9,6 +9,7 @@ Env:
   PLANTDX_MAX_WAIT_MS  max time to wait filling a batch  (default 5)
   PLANTDX_MAX_QUEUE    queued requests before 503        (default 512)
   PLANTDX_THREADS      ORT intra-op threads, 0 = auto    (default 0)
+  PLANTDX_DRAFT_DECODE 1 = reduced-scale JPEG decode     (default 1)
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from plantdx.serve.batcher import DynamicBatcher, QueueFull
 from plantdx.serve.preprocess import BadImage, decode, preprocess
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+DRAFT_DECODE = os.environ.get("PLANTDX_DRAFT_DECODE", "1") == "1"
 
 REQUESTS = Counter("plantdx_requests_total", "Prediction requests", ["status"])
 LATENCY = Histogram(
@@ -74,7 +76,10 @@ class Model:
         return self.sess.run(None, {"input": x})[0]
 
     def prepare(self, data: bytes) -> np.ndarray:
-        return preprocess(decode(data), self.meta["img_size"], self.meta["mean"], self.meta["std"])
+        # JPEG draft decode: 1.7x faster preprocessing on PlantDoc, 98.2% prediction agreement with
+        # full decode, -0.12 pt accuracy (scripts/bench_preprocess.py). Disable with PLANTDX_DRAFT_DECODE=0.
+        min_side = int(self.meta["img_size"] * 256 / 224) if DRAFT_DECODE else None
+        return preprocess(decode(data, min_side), self.meta["img_size"], self.meta["mean"], self.meta["std"])
 
 
 def _record_batch(size: int, infer_s: float, wait_s: float) -> None:

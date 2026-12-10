@@ -16,11 +16,16 @@ class BadImage(ValueError):
     pass
 
 
-def decode(data: bytes) -> Image.Image:
+def decode(data: bytes, min_side: int | None = None) -> Image.Image:
+    """Decode upload bytes to RGB. If `min_side` is set and the image is a JPEG, decode
+    directly at a reduced DCT scale (1/2, 1/4, 1/8) that keeps both sides >= min_side.
+    For multi-megapixel photos this is several times faster than full decode + resize."""
     try:
         im = Image.open(io.BytesIO(data))
         if im.width * im.height > MAX_PIXELS:
             raise BadImage(f"image too large: {im.width}x{im.height}")
+        if min_side and im.format == "JPEG":
+            im.draft("RGB", (min_side, min_side))
         im = ImageOps.exif_transpose(im)  # phone photos carry rotation in EXIF
         return im.convert("RGB")
     except BadImage:
