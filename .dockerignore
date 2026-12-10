@@ -1,0 +1,7 @@
+.git
+.venv
+data
+runs
+legacy
+**/__pycache__
+artifacts/**/model_fp32_pre.onnx

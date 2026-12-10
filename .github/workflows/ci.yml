@@ -1,0 +1,27 @@
+name: ci
+on:
+  push:
+    branches: [main, rebuild, serving]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check src tests scripts
+      - run: uv run ruff format --check src tests scripts
+      - run: uv run pytest -q
+
+  serve-image-deps:
+    # The service must import without torch: guards the slim Docker image.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --no-default-groups
+      - run: uv run --no-default-groups python -c "import plantdx.serve.app, importlib.util as u; assert u.find_spec('torch') is None"

@@ -4,10 +4,10 @@
 !legacy/**/*.pdf
 
 # data & runs (never committed; provenance is tracked via manifests + data.json)
-data/raw/
+data/raw
 data/cache/
-runs/
-artifacts/
+runs
+artifacts
 
 # python
 .venv/

@@ -66,8 +66,14 @@ def collect_logits(model, loader, device, rows, run: RunDir | None, name: str, c
     return torch.cat(logits_all), torch.cat(labels_all)
 
 
-def summarize(logits: torch.Tensor, labels: torch.Tensor, temperature: float, num_classes: int,
-              present_only: bool, restrict_to: list[int] | None = None) -> dict:
+def summarize(
+    logits: torch.Tensor,
+    labels: torch.Tensor,
+    temperature: float,
+    num_classes: int,
+    present_only: bool,
+    restrict_to: list[int] | None = None,
+) -> dict:
     y = labels.numpy()
     probs = F.softmax(logits, 1).numpy()
     probs_t = F.softmax(logits / temperature, 1).numpy()
