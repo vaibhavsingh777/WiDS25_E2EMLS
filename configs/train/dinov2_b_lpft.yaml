@@ -1,0 +1,21 @@
+# DINOv2 ViT-B/14 fine-tuned with LP-FT (Kumar et al., 2022) + layer-wise LR decay.
+# Epoch 0: head only at lr*lp_lr_mult (1e-3, as in the linear probe). Epochs 1-5: all layers,
+# head at 1e-4, block i at 1e-4 * 0.65^(depth - i). Background replacement as in mnv3_bgaug.
+run_name: dinov2_b_lpft
+model:
+  name: vit_base_patch14_dinov2.lvd142m
+  img_size: 224
+  drop_rate: 0.0
+  drop_path_rate: 0.1
+train:
+  epochs: 6
+  lp_epochs: 1
+  lp_lr_mult: 10.0
+  batch_size: 64
+  lr: 1.0e-4
+  layer_decay: 0.65
+  weight_decay: 0.05
+  warmup_steps: 200
+  bg_replace_p: 0.5
+  amp: fp16
+  num_workers: 4

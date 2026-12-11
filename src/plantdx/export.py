@@ -141,7 +141,7 @@ def main() -> None:
     }
 
     # 1. fp32 export
-    model = build_model(cfg["model"]["name"], len(classes), pretrained=False)
+    model = build_model(cfg["model"]["name"], len(classes), pretrained=False, img_size=cfg["model"]["img_size"])
     model.load_state_dict(ck["model"])
     model.eval()
     fp32 = out / "model_fp32.onnx"

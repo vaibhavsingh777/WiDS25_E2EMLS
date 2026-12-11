@@ -125,7 +125,8 @@ def main() -> None:
     device = pick_device()
     log.info(f"commit={g['commit']} checkpoint={a.checkpoint} (trained at {ck['commit'][:10]}) device={device}")
 
-    model = build_model(cfg["model"]["name"], len(classes), pretrained=False).to(device)
+    model = build_model(cfg["model"]["name"], len(classes), pretrained=False, img_size=cfg["model"]["img_size"])
+    model = model.to(device)
     model.load_state_dict(ck["model"])
     model.eval()
     tf = eval_transform(cfg["model"]["img_size"], dc["mean"], dc["std"])

@@ -25,6 +25,7 @@ class ModelCfg:
     pretrained: bool = True
     freeze_backbone: bool = False
     drop_rate: float = 0.2
+    drop_path_rate: float = 0.0  # stochastic depth (ViTs)
     img_size: int = 224
 
 
@@ -40,6 +41,9 @@ class TrainCfg:
     class_weight_power: float = 0.5  # loss weight = (1/freq)^p, p=0 disables
     bg_replace_p: float = 0.0  # background-replacement augmentation probability
     grad_clip: float = 1.0
+    layer_decay: float = 0.0  # layer-wise LR decay (ViTs), 0 = off; lr of block i = lr * decay^(depth - i)
+    lp_epochs: int = 0  # LP-FT: train only the head for the first N epochs, then unfreeze the backbone
+    lp_lr_mult: float = 10.0  # LR multiplier during the head-only phase
     amp: str = "none"  # none | bf16 | fp16
     num_workers: int = 6
     log_every: int = 25

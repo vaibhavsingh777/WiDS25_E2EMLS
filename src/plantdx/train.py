@@ -22,6 +22,8 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
+import timm
+import timm.optim
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -29,7 +31,7 @@ from torch.utils.data import DataLoader
 from plantdx.config import Config, load_config
 from plantdx.data.dataset import ManifestDataset, eval_transform, read_manifest, seed_worker, train_transform
 from plantdx.metrics import classification_report
-from plantdx.models import build_model, count_params, data_config
+from plantdx.models import build_model, count_params, data_config, set_backbone_trainable
 from plantdx.runlog import RunDir, file_fingerprint
 
 
@@ -117,12 +119,20 @@ def evaluate(model, loader, device, amp, num_classes) -> tuple[dict, float]:
     return rep, nll / max(n, 1)
 
 
-def make_lr_lambda(warmup: int, total: int):
-    def f(step: int) -> float:
+def make_lr_lambda(warmup: int, total: int, lp_steps: int = 0, lp_mult: float = 1.0):
+    """Warmup + cosine. With LP-FT, the head-only phase (first lp_steps) and the full fine-tuning
+    phase each get their own warmup + cosine; the head-only phase is scaled by lp_mult."""
+
+    def cosine(step: int, length: int) -> float:
         if step < warmup:
             return (step + 1) / warmup
-        progress = (step - warmup) / max(1, total - warmup)
+        progress = (step - warmup) / max(1, length - warmup)
         return 0.5 * (1 + math.cos(math.pi * min(1.0, progress)))
+
+    def f(step: int) -> float:
+        if step < lp_steps:
+            return lp_mult * cosine(step, lp_steps)
+        return cosine(step - lp_steps, total - lp_steps)
 
     return f
 
@@ -156,7 +166,13 @@ def train(cfg: Config, resume_dir: Path | None = None, launcher: Path | None = N
     val_rows = subsample([r for r in all_rows if r["split"] == "val"], cfg.data.max_eval_samples, cfg.seed)
 
     model = build_model(
-        cfg.model.name, num_classes, cfg.model.pretrained, cfg.model.freeze_backbone, cfg.model.drop_rate
+        cfg.model.name,
+        num_classes,
+        cfg.model.pretrained,
+        cfg.model.freeze_backbone,
+        cfg.model.drop_rate,
+        cfg.model.img_size,
+        cfg.model.drop_path_rate,
     ).to(device)
     dc = data_config(model)
     train_ds = ManifestDataset(
@@ -185,11 +201,22 @@ def train(cfg: Config, resume_dir: Path | None = None, launcher: Path | None = N
     else:
         weights = None
     criterion = nn.CrossEntropyLoss(weight=weights, label_smoothing=cfg.train.label_smoothing)
-    params = [p for p in model.parameters() if p.requires_grad]
-    optimizer = torch.optim.AdamW(params, lr=cfg.train.lr, weight_decay=cfg.train.weight_decay)
+    # all trainable-at-some-point params go in the optimizer; frozen ones get no grad and AdamW skips them
+    params = [p for p in model.parameters() if p.requires_grad or cfg.train.lp_epochs > 0]
+    if cfg.train.layer_decay > 0:
+        optimizer = timm.optim.create_optimizer_v2(
+            model, "adamw", lr=cfg.train.lr, weight_decay=cfg.train.weight_decay, layer_decay=cfg.train.layer_decay
+        )
+        for pg in optimizer.param_groups:  # timm stores the scale; plain LambdaLR needs it baked into lr
+            pg["lr"] = cfg.train.lr * pg.get("lr_scale", 1.0)
+    else:
+        optimizer = torch.optim.AdamW(params, lr=cfg.train.lr, weight_decay=cfg.train.weight_decay)
     steps_per_epoch = len(train_ds) // cfg.train.batch_size  # drop_last
     total_steps = cfg.train.max_steps or cfg.train.epochs * steps_per_epoch
-    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, make_lr_lambda(cfg.train.warmup_steps, total_steps))
+    lp_steps = min(cfg.train.lp_epochs * steps_per_epoch, total_steps)
+    scheduler = torch.optim.lr_scheduler.LambdaLR(
+        optimizer, make_lr_lambda(cfg.train.warmup_steps, total_steps, lp_steps, cfg.train.lp_lr_mult)
+    )
     scaler = torch.amp.GradScaler(device.type, enabled=cfg.train.amp == "fp16")
 
     state = {"epoch": 0, "step": 0, "batch_in_epoch": 0, "best_macro_f1": -1.0}
@@ -250,6 +277,10 @@ def train(cfg: Config, resume_dir: Path | None = None, launcher: Path | None = N
     while not done and state["epoch"] < math.ceil(total_steps / max(steps_per_epoch, 1)):
         epoch = state["epoch"]
         train_ds.set_epoch(epoch)
+        if cfg.train.lp_epochs > 0:
+            head_only = epoch < cfg.train.lp_epochs
+            set_backbone_trainable(model, not head_only)
+            log.info(f"epoch {epoch}: {'head only (LP)' if head_only else 'full fine-tuning'}")
         order = torch.randperm(len(train_ds), generator=torch.Generator().manual_seed(cfg.seed + epoch)).tolist()
         order = order[state["batch_in_epoch"] * cfg.train.batch_size :]
         loader = DataLoader(
@@ -287,7 +318,7 @@ def train(cfg: Config, resume_dir: Path | None = None, launcher: Path | None = N
                     "step": state["step"],
                     "epoch": epoch,
                     "loss": loss.item(),
-                    "lr": scheduler.get_last_lr()[0],
+                    "lr": max(scheduler.get_last_lr()),
                     "grad_norm": float(gnorm),
                     "samples_per_s": seen_since_log / dt,
                     "mem_mb": device_memory_mb(device),

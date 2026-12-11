@@ -6,16 +6,32 @@ import timm
 import torch.nn as nn
 
 
+def is_vit(name: str) -> bool:
+    return name.startswith(("vit_", "eva", "deit"))
+
+
 def build_model(
-    name: str, num_classes: int, pretrained: bool = True, freeze_backbone: bool = False, drop_rate: float = 0.0
+    name: str,
+    num_classes: int,
+    pretrained: bool = True,
+    freeze_backbone: bool = False,
+    drop_rate: float = 0.0,
+    img_size: int = 224,
+    drop_path_rate: float = 0.0,
 ) -> nn.Module:
-    model = timm.create_model(name, pretrained=pretrained, num_classes=num_classes, drop_rate=drop_rate)
-    if freeze_backbone:
-        for p in model.parameters():
-            p.requires_grad = False
-        for p in model.get_classifier().parameters():
-            p.requires_grad = True
+    kwargs = {"img_size": img_size} if is_vit(name) else {}  # ViTs resample position embeddings to img_size
+    if drop_path_rate:
+        kwargs["drop_path_rate"] = drop_path_rate
+    model = timm.create_model(name, pretrained=pretrained, num_classes=num_classes, drop_rate=drop_rate, **kwargs)
+    set_backbone_trainable(model, not freeze_backbone)
     return model
+
+
+def set_backbone_trainable(model: nn.Module, trainable: bool) -> None:
+    """Freeze/unfreeze everything except the classifier head (used for LP-FT)."""
+    head = {id(p) for p in model.get_classifier().parameters()}
+    for p in model.parameters():
+        p.requires_grad = trainable or id(p) in head
 
 
 def data_config(model: nn.Module) -> dict:
