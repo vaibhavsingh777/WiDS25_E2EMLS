@@ -1,0 +1,157 @@
+% Tech stack and data flow of plantdx. Build: tectonic docs/tech_stack.tex
+\documentclass[10pt]{article}
+\usepackage[a4paper,landscape,margin=9mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\pagestyle{empty}
+
+\definecolor{cdata}{HTML}{2E6FAC}
+\definecolor{ctrain}{HTML}{7A4FB0}
+\definecolor{ceval}{HTML}{B5651D}
+\definecolor{cserve}{HTML}{1E8A5A}
+\definecolor{cops}{HTML}{555555}
+\definecolor{cplan}{HTML}{A0A0A0}
+
+\tikzset{
+  box/.style={draw=#1, fill=#1!7, rounded corners=3pt, line width=0.8pt,
+              align=left, text width=4.6cm, inner sep=4pt, font=\scriptsize},
+  plan/.style={draw=cplan, dashed, fill=white, rounded corners=3pt, line width=0.8pt,
+               align=left, text width=4.6cm, inner sep=4pt, font=\scriptsize, text=black!70},
+  lane/.style={font=\bfseries\small, text=#1},
+  flow/.style={-{Stealth[length=2.2mm]}, line width=0.9pt, draw=black!70},
+  side/.style={-{Stealth[length=1.8mm]}, line width=0.6pt, draw=black!45, dashed},
+  ttl/.style={font=\bfseries\footnotesize},
+}
+
+\begin{document}
+\vspace*{\fill}
+\centering
+{\Large\bfseries plantdx: plant-disease diagnosis, end-to-end ML system}\\[1pt]
+{\small Tech stack and data flow \quad\textbullet\quad solid = built and measured \quad\textbullet\quad dashed = planned}
+
+\vspace{4pt}
+\begin{tikzpicture}[node distance=6mm and 4.5mm]
+
+% ---------------- column 1: data ----------------
+\node[lane=cdata] (L1) at (2.44,0) {1. Data};
+\node[box=cdata, below=2mm of L1] (src) {\textbf{Sources} (pinned git commits)\\
+PlantVillage: 54,305 lab images, 38 classes\\
+(color + segmented)\\
+PlantDoc: 2,572 field photos, 28 mapped classes\\
+\texttt{scripts/download\_data.sh}};
+\node[box=cdata, below=of src] (man) {\textbf{Manifest builder}\\
+64-bit dHash, Hamming $\le$4 near-duplicates\\
+pigeonhole index + union-find grouping\\
+group-stratified 70/15/15 split\\
+versioned, immutable CSV manifests\\
+\textit{numpy, Pillow, pandas}};
+\node[box=cdata, below=of man] (aug) {\textbf{Dataset + augmentation}\\
+background replacement (segmented leaf)\\
+crop, flip, rotate, color jitter, blur\\
+per-sample seed = hash(seed, epoch, idx)\\
+\textit{torchvision, Pillow}};
+
+% ---------------- column 2: training ----------------
+\node[lane=ctrain] (L2) at (7.94,0) {2. Training \& experiments};
+\node[box=ctrain, below=2mm of L2] (train) {\textbf{Trainer} \texttt{plantdx.train}\\
+MobileNetV3-L (timm), AdamW, warmup+cosine\\
+class-weighted CE + label smoothing\\
+atomic checkpoints, SIGTERM-safe resume\\
+RNG state saved (python/numpy/torch/MPS)\\
+\textit{PyTorch 2.15 on Apple MPS, timm 1.0}};
+\node[box=ctrain, below=of train] (probe) {\textbf{Linear probes} \texttt{plantdx.probe}\\
+frozen MobileNetV3 / CLIP ViT-B / DINOv2-S/B\\
+features cached per split, LR head\\
+weight decay picked on val NLL only};
+\node[plan, below=of probe] (ft) {\textbf{DINOv2 fine-tuning} (planned)\\
+LP-FT, layer-wise LR decay, 3 seeds\\
+Kaggle GPU (same committed code)\\
+distillation into a small student};
+
+% ---------------- column 3: evaluation ----------------
+\node[lane=ceval] (L3) at (13.44,0) {3. Evaluation};
+\node[box=ceval, below=2mm of L3] (ev) {\textbf{Evaluator} \texttt{plantdx.evaluate}\\
+accuracy, macro-F1, worst-class recall\\
+temperature scaling fit on val only, ECE\\
+selective accuracy, AURC\\
+in-domain (PV test) + field (PlantDoc)\\
+\textit{scikit-learn}};
+\node[box=ceval, below=of ev] (ood) {\textbf{Shift detection} \texttt{plantdx.ood}\\
+max-softmax vs kNN vs Mahalanobis\\
+(Ledoit-Wolf covariance)\\
+threshold from val; AUROC 0.992 lab-vs-field};
+\node[box=ceval, below=of ood] (res) {\textbf{Key results}\\
+MobileNetV3: 99.7\% lab $\rightarrow$ 22.5\% field\\
+frozen DINOv2-B: 45.2\% field\\
+INT8: $-$5.1 pt field $\Rightarrow$ ship fp32};
+
+% ---------------- column 4: export + serving ----------------
+\node[lane=cserve] (L4) at (18.94,0) {4. Export \& serving};
+\node[box=cserve, below=2mm of L4] (exp) {\textbf{Export} \texttt{plantdx.export}\\
+ONNX (dynamo, dynamic batch), parity $<$1e-3\\
+static INT8 QDQ, per-channel (evaluated)\\
+\texttt{meta.json}: classes, preprocessing,\\
+temperature, sha256, commits\\
+\textit{onnx 1.23, onnxscript, ORT quantization}};
+\node[box=cserve, below=of exp] (api) {\textbf{Inference API} \texttt{plantdx.serve}\\
+FastAPI 0.167 + uvicorn, 4 worker processes\\
+ONNX Runtime 1.32 (no torch at runtime)\\
+bounded queue, 503 load shedding\\
+async dynamic batcher (off on CPU)\\
+JPEG draft decode, EXIF, bomb guard\\
+\texttt{/v1/predict} \texttt{/healthz} \texttt{/readyz} \texttt{/metrics}};
+\node[box=cserve, below=of api] (dock) {\textbf{Container}\\
+multi-stage Docker, python:3.12-slim\\
+uv-locked deps, non-root user, healthcheck};
+
+% ---------------- column 5: clients / ops ----------------
+\node[lane=cops] (L5) at (24.44,0) {5. Product \& operations};
+\node[plan, below=2mm of L5] (fe) {\textbf{Frontend} (planned)\\
+Next.js on Vercel\\
+client-side resize to 512 px, strip EXIF};
+\node[plan, below=of fe] (gate) {\textbf{Shift gate + drift monitor} (planned)\\
+Mahalanobis score on embedding (from \texttt{plantdx.ood})\\
+\texttt{abstain: out\_of\_distribution}};
+\node[box=cops, below=of gate] (mon) {\textbf{Observability}\\
+Prometheus histograms: latency, queue wait,\\
+batch size, inference time, confidence\\
+abstention counter};
+\node[plan, below=of mon] (life) {\textbf{Model lifecycle} (planned)\\
+content-addressed registry, shadow,\\
+canary, pointer rollback; feedback in\\
+Postgres; RAG treatment assistant};
+
+% ---------------- flows ----------------
+\draw[flow] (src) -- (man);
+\draw[flow] (man) -- (aug);
+\draw[flow] (aug.east) -- ++(2.5mm,0) |- (train.west);
+\draw[flow] (man.east) -- ++(1.5mm,0) |- (probe.west);
+\draw[flow] (train.east) -- (ev.west);
+\draw[flow] (probe.east) -- ++(2.5mm,0) |- (ood.west);
+\draw[flow] (ev) -- (ood);
+\draw[flow] (ood) -- (res);
+\draw[flow] (ev.east) -- (exp.west);
+\draw[flow] (exp) -- (api);
+\draw[flow] (api) -- (dock);
+\draw[flow] (fe.west) -- ++(-3mm,0) |- ([yshift=6mm]api.east);
+\draw[flow] ([yshift=-6mm]api.east) -- ++(3mm,0) |- (mon.west);
+\draw[side] (probe) -- (ft);
+\draw[side] (ft.east) -- ++(2.5mm,0) |- (res.west);
+
+% ---------------- engineering backbone ----------------
+\node[draw=cops, fill=cops!6, rounded corners=3pt, line width=0.8pt, font=\scriptsize,
+      text width=26.4cm, align=left, inner sep=5pt,
+      anchor=north west] (eng) at ($(current bounding box.south -| src.west)+(0,-4mm)$) {%
+\textbf{Engineering backbone (applies to every stage)}\quad
+\textbf{Python 3.12}, \textbf{uv} + \texttt{uv.lock} (dependency groups: core service / train / dev)
+\textbullet\ \textbf{run provenance} (\texttt{runs/<ts>\_<name>/}: git commit, config, sha256 of every manifest, env, pip freeze; refuses dirty code)
+\textbullet\ \textbf{reproducibility}: resume test reproduces the uninterrupted run bit-exactly
+\textbullet\ \textbf{GitHub Actions CI}: ruff lint + format, 23 pytest tests, check that the service imports without torch
+\textbullet\ \textbf{benchmarks}: async httpx load generator, preprocessing and serving matrices
+\textbullet\ \textbf{docs}: README results, \texttt{RESULTS.md} (number $\rightarrow$ run dir), \texttt{DESIGN.md} (capacity, SLOs, failure modes)};
+
+\end{tikzpicture}
+\vspace*{\fill}
+\end{document}

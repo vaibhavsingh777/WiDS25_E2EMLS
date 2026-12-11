@@ -27,3 +27,4 @@ node_modules/
 # v1 manifests superseded by v2 (Corn rust segmentation fix); kept locally, not committed
 data/manifests/*_v1.*
 data/manifests/build_v1.log
+!docs/tech_stack.pdf
