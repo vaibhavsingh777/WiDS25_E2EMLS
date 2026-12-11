@@ -13,6 +13,12 @@ Each holds `git.txt` (commit), `config.json`, `data.json` (sha256 of every manif
 | Serving matrix, full decode, 1 worker | `20261211-032940_bench_serving` | 86c760d |
 | Serving, draft decode, 1 vs 4 workers | `20261211-033625_bench_serving_w1`, `20261211-033802_bench_serving_w4` | see git.txt |
 | Load-generator bottleneck check | `20261211-033955_bench_client_check` | see git.txt |
+| Linear probe, MobileNetV3-L | `20261211-120134_probe_mobilenetv3_large_100` | 99a0aad |
+| Linear probe, DINOv2 ViT-S/14 | `20261211-120533_probe_vit_small_patch14_dinov2` | 99a0aad |
+| Linear probe, CLIP ViT-B/16 | `20261211-121608_probe_vit_base_patch16_clip_224` | 99a0aad |
+| Linear probe, DINOv2 ViT-B/14 | `20261211-124034_probe_vit_base_patch14_dinov2` | 99a0aad |
 
 Manifests: `data/manifests/plantvillage_v2.csv` and `plantdoc_v2.csv` (committed; built at the commit in
 `build_commit_v2.txt`). Both evals used identical manifest hashes (checked by `scripts/compare_evals.py`).
+
+All four probe runs read the same PlantDoc manifest (sha256 a5776912f7e8…) and PlantVillage manifest.

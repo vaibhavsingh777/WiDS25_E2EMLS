@@ -21,6 +21,22 @@ peach and strawberry field photos collapse into `Strawberry___Leaf_scorch`, and 
 collapse into gray leaf spot, with or without background replacement. So the background is
 not the main shortcut; scale and multi-leaf scenes are (see roadmap).
 
+**1b. The pretrained representation matters more than fine-tuning.** Linear probe (frozen backbone,
+logistic-regression head, weight decay chosen on PlantVillage val NLL; no augmentation; 224 px). Same splits,
+same PlantDoc set.
+
+| Frozen backbone + linear head | Params | PlantVillage test acc | PlantDoc acc / macro-F1 | PlantDoc acc@50% coverage |
+|---|---|---|---|---|
+| MobileNetV3-L (ImageNet supervised) | 4M | 98.2% | 17.9% / 0.155 | 22.2% |
+| CLIP ViT-B/16 (OpenAI) | 86M | 98.9% | 30.0% / 0.278 | 38.5% |
+| DINOv2 ViT-S/14 | 22M | 98.8% | **40.5%** / 0.385 | 51.6% |
+| DINOv2 ViT-B/14 | 86M | 99.3% | **45.2%** / 0.413 | 58.3% |
+
+A *frozen* DINOv2-S beats the *fully fine-tuned* MobileNetV3 on field photos by 18 pts (40.5% vs 22.5%) with
+no field data at all; self-supervised features beat both supervised ImageNet and image–text (CLIP) features
+at equal size. One run each; the gaps are 5–25× the binomial SE. Next: fine-tune DINOv2 without destroying
+these features (LP-FT, layer-wise LR decay).
+
 **2. In-domain calibration fails under distribution shift.** Temperature scaling fit on validation
 (T≈0.47; the model was *under*-confident because of label smoothing + class weighting) cuts in-domain ECE
 from 0.147 to 0.0025, but **raises** PlantDoc ECE from 0.26 to 0.57. A confidence-threshold abstain rule
@@ -121,7 +137,8 @@ confidence histogram as a drift signal), `/v1/model`.
 
 - [x] Phase 1: data audit, leakage-free splits, resumable training, calibrated in- and out-of-domain evaluation
 - [x] Phase 2: ONNX/INT8 export, FastAPI service, load testing, Docker, CI
-- [ ] Phase 1b: 3 seeds per arm; scale/multi-leaf augmentation; stronger backbones (DINOv2/ConvNeXt V2) for field robustness
+- [x] Phase 1b (part 1): frozen-backbone linear probes (MobileNetV3, CLIP, DINOv2-S/B)
+- [ ] Phase 1b (part 2): LP-FT fine-tuning of DINOv2, 3 seeds per arm, scale/multi-leaf augmentation
 - [ ] Phase 2b: accuracy-aware INT8 (exclude SE/hard-swish, entropy calibration) or QAT; native load generator (k6/oha) on a separate machine
 - [ ] Phase 3: federated learning with a hand-written gRPC FedAvg/FedProx server, non-IID (Dirichlet) clients, client dropout
 - [ ] Phase 4: RAG agronomy assistant (classifier → retrieval over treatment guides → cited answer), Next.js frontend
