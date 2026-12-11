@@ -17,6 +17,10 @@ Each holds `git.txt` (commit), `config.json`, `data.json` (sha256 of every manif
 | Linear probe, DINOv2 ViT-S/14 | `20261211-120533_probe_vit_small_patch14_dinov2` | 99a0aad |
 | Linear probe, CLIP ViT-B/16 | `20261211-121608_probe_vit_base_patch16_clip_224` | 99a0aad |
 | Linear probe, DINOv2 ViT-B/14 | `20261211-124034_probe_vit_base_patch14_dinov2` | 99a0aad |
+| Shift detection, MobileNetV3-L features | `20261211-132452_ood_20261211-120134_probe_mobilenetv3_large_100` | ac17ac6 |
+| Shift detection, DINOv2 ViT-S/14 features | `20261211-134626_ood_20261211-120533_probe_vit_small_patch14_dinov2` | ac17ac6 |
+| Shift detection, CLIP ViT-B/16 features | `20261211-134849_ood_20261211-121608_probe_vit_base_patch16_clip_224` | ac17ac6 |
+| Shift detection, DINOv2 ViT-B/14 features | `20261211-135754_ood_20261211-124034_probe_vit_base_patch14_dinov2` | ac17ac6 |
 
 Manifests: `data/manifests/plantvillage_v2.csv` and `plantdoc_v2.csv` (committed; built at the commit in
 `build_commit_v2.txt`). Both evals used identical manifest hashes (checked by `scripts/compare_evals.py`).

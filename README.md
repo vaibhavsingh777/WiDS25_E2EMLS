@@ -43,6 +43,28 @@ from 0.147 to 0.0025, but **raises** PlantDoc ECE from 0.26 to 0.57. A confidenc
 tuned in-domain cannot be trusted on field data: accuracy on the 50% most-confident PlantDoc
 predictions is only 33%.
 
+**2b. Detecting field photos is easy; predicting field errors is not.** Three "is this unfamiliar?"
+scores on frozen features, all fit on PlantVillage train, threshold set to keep 95% of PlantVillage *val*.
+PlantDoc is used only to measure. (MSP = max softmax of the linear head, retrained on CPU; it reproduces the probe's
+PlantDoc accuracy within 0.4 pt. kNN: k=10 fixed in advance, cosine.)
+
+| Backbone | Score | AUROC lab vs field | Field photos let through at val threshold | Within PlantDoc: AUROC for spotting wrong predictions |
+|---|---|---|---|---|
+| DINOv2 ViT-B/14 | max softmax | 0.917 | 40.4% | **0.682** |
+| | kNN distance | 0.962 | 15.1% | 0.595 |
+| | Mahalanobis | **0.992** | **1.7%** | 0.584 |
+| DINOv2 ViT-S/14 | max softmax | 0.880 | 51.0% | **0.669** |
+| | Mahalanobis | **0.993** | **1.2%** | 0.608 |
+| CLIP ViT-B/16 | Mahalanobis | 0.998 | 0.0% | 0.567 |
+| MobileNetV3-L | kNN distance | 0.996 | 1.5% | 0.609 |
+
+Feature distance separates lab from field photos almost perfectly, where softmax confidence lets 30–51% of
+field photos through. But *among* field photos, distance barely predicts which answers are wrong; softmax
+confidence does better. These are two different jobs, so the service needs both signals: a distance gate
+("this doesn't look like anything I was trained on, retake or escalate"), which also serves as a drift monitor,
+and confidence for ranking answers it does give. Honest consequence: a model trained only on lab photos would
+correctly refuse ~98% of real field photos. The gate cannot fix the model; field data can (roadmap).
+
 **3. INT8 is not free.** Static per-channel QDQ INT8 is 3.7× smaller (16.5 → 4.5 MB) and 1.7–2× faster per batch on CPU,
 but costs 2.2 pts on PlantVillage and 5.1 pts on PlantDoc (MobileNetV3's hard-swish/SE blocks quantize poorly).
 The service therefore ships fp32; mixed-precision or QAT is on the roadmap. fp32 ONNX matches PyTorch to 4e-6.
@@ -138,6 +160,7 @@ confidence histogram as a drift signal), `/v1/model`.
 - [x] Phase 1: data audit, leakage-free splits, resumable training, calibrated in- and out-of-domain evaluation
 - [x] Phase 2: ONNX/INT8 export, FastAPI service, load testing, Docker, CI
 - [x] Phase 1b (part 1): frozen-backbone linear probes (MobileNetV3, CLIP, DINOv2-S/B)
+- [x] Shift detection on frozen features (MSP vs kNN vs Mahalanobis); system design doc (`docs/DESIGN.md`)
 - [ ] Phase 1b (part 2): LP-FT fine-tuning of DINOv2, 3 seeds per arm, scale/multi-leaf augmentation
 - [ ] Phase 2b: accuracy-aware INT8 (exclude SE/hard-swish, entropy calibration) or QAT; native load generator (k6/oha) on a separate machine
 - [ ] Phase 3: federated learning with a hand-written gRPC FedAvg/FedProx server, non-IID (Dirichlet) clients, client dropout
