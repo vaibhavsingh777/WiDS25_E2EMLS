@@ -116,7 +116,9 @@ def client(tmp_path, monkeypatch):
         [helper.make_tensor_value_info("logits", TensorProto.FLOAT, ["batch", n_cls])],
         [helper.make_tensor("W", TensorProto.FLOAT, w.shape, w.flatten())],
     )
-    onnx.save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 18)]), tmp_path / "model_int8.onnx")
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 18)])
+    onnx.save(model, tmp_path / "model_int8.onnx")
+    onnx.save(model, tmp_path / "model_fp32.onnx")
     meta = {
         "classes": ["Tomato___healthy", "Tomato___Late_blight", "Corn_(maize)___Common_rust_"],
         "img_size": 32,
@@ -129,6 +131,7 @@ def client(tmp_path, monkeypatch):
     }
     (tmp_path / "meta.json").write_text(json.dumps(meta))
     monkeypatch.setenv("PLANTDX_MODEL_DIR", str(tmp_path))
+    monkeypatch.delenv("PLANTDX_VARIANT", raising=False)
     from plantdx.serve.app import app
 
     with TestClient(app) as c:
@@ -148,6 +151,10 @@ def test_predict_endpoint(client):
     assert body["prediction"] == "Tomato___healthy" and body["crop"] == "Tomato"
     assert body["confidence"] > 0.99 and body["abstain"] is False
     assert len(body["top_k"]) == 3
+
+
+def test_fp32_variant_is_selected_by_default(client):
+    assert client.get("/v1/model").json()["variant"] == "fp32"
 
 
 def test_low_confidence_abstains(client):

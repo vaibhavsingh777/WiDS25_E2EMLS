@@ -1,7 +1,7 @@
 [project]
 name = "plantdx"
 version = "0.2.0"
-description = "Plant disease diagnosis: robust training, calibrated eval, federated learning and low-latency serving"
+description = "Plant disease diagnosis: robust training, calibrated evaluation and low-latency serving"
 authors = [{ name = "vaibhavsingh777" }]
 requires-python = ">=3.12"
 dependencies = [
