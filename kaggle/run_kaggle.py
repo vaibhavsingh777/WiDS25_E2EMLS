@@ -10,9 +10,11 @@ Run dirs (with git.txt, data.json, logs, metrics, checkpoints) land in /kaggle/w
 which becomes the kernel output (`kaggle kernels output <id>`).
 """
 
+import json
 import os
 import shlex
 import shutil
+import statistics
 import subprocess
 import sys
 import time
@@ -21,25 +23,66 @@ from pathlib import Path
 REPO = "__REPO__"
 COMMIT = "__COMMIT__"
 CONFIGS = "__CONFIGS__".split()
-MODE = "__MODE__"  # "smoke", "resume", or "full"
+MODE = "__MODE__"  # "smoke", "resume", "full", or "compare"
 SEEDS = "__SEEDS__".split()
+DINO_SMALL_CONFIG = "configs/train/dinov2_s_lpft.yaml"
+DINO_SMALL_BACKBONE = "vit_small_patch14_dinov2.lvd142m"
+SPLITS = ("test", "plantdoc")
+METRICS = ("accuracy", "macro_f1", "acc@cov50")
 
 SRC = Path("/tmp/plantdx")
 OUT = Path("/kaggle/working")
 
 
-def sh(cmd: str, cwd: Path | None = None) -> str:
+def sh(cmd: str, cwd: Path | None = None, *, stream: bool = False) -> str:
     print(f"\n$ {cmd}", flush=True)
     t0 = time.time()
-    p = subprocess.run(cmd, shell=True, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    print(p.stdout[-20000:], flush=True)
+    p = subprocess.run(
+        cmd, shell=True, cwd=cwd, text=True, stdout=None if stream else subprocess.PIPE, stderr=subprocess.STDOUT
+    )
+    output = p.stdout or ""
+    if output:
+        print(output[-20000:], flush=True)
     print(f"[exit {p.returncode} after {time.time() - t0:.0f}s]", flush=True)
     if p.returncode != 0:
         sys.exit(f"command failed: {cmd}")
-    return p.stdout
+    return output
+
+
+def comparison_row(seed: str, frozen: Path, lpft: Path) -> dict:
+    row = {"seed": int(seed)}
+    for arm, run in (("frozen", frozen), ("lpft", lpft)):
+        summary = json.loads((run / "summary.json").read_text())
+        row[arm] = {"run": run.name}
+        for split in SPLITS:
+            row[arm][split] = {key: summary[split][key] for key in ("n", *METRICS)}
+    for split in SPLITS:
+        if row["frozen"][split]["n"] != row["lpft"][split]["n"]:
+            raise RuntimeError(f"Evaluation sample counts differ for seed {seed}, split {split}")
+    return row
+
+
+def write_comparison(rows: list[dict]) -> None:
+    aggregate = {}
+    for arm in ("frozen", "lpft"):
+        aggregate[arm] = {}
+        for split in SPLITS:
+            aggregate[arm][split] = {}
+            for metric in METRICS:
+                values = [row[arm][split][metric] for row in rows]
+                aggregate[arm][split][metric] = {
+                    "mean": statistics.mean(values),
+                    "sample_sd": statistics.stdev(values),
+                }
+    summary = {"commit": COMMIT, "per_seed": rows, "aggregate": aggregate}
+    (OUT / "comparison.json").write_text(json.dumps(summary, indent=2) + "\n")
+    print("COMPARISON " + json.dumps(summary), flush=True)
 
 
 def main() -> None:
+    if MODE == "compare" and (CONFIGS != [DINO_SMALL_CONFIG] or len(SEEDS) != 3 or len(set(SEEDS)) != 3):
+        sys.exit("compare mode requires the DINOv2-S LP-FT config and three distinct seeds")
+
     sh("nvidia-smi")
     sh("curl -LsSf https://astral.sh/uv/install.sh | sh")
     uv_path = shutil.which("uv") or shutil.which(str(Path.home() / ".local/bin/uv"))
@@ -61,6 +104,7 @@ def main() -> None:
         cwd=SRC,
     )
 
+    comparison = []
     for cfg in CONFIGS:
         for seed in SEEDS:
             if MODE == "resume":
@@ -80,11 +124,35 @@ def main() -> None:
                 ]
             sets.append(f"run_name={name}")
             args = " ".join(f"--set {s}" for s in sets)
-            sh(f"{uv_run} python -m plantdx.train --config {cfg} {args}", cwd=SRC)
             root = SRC / "runs" / ("debug" if MODE == "smoke" else "")
+            if MODE == "compare":
+                pattern = "*_probe_vit_small_patch14_dinov2"
+                prior = set(root.glob(pattern))
+                sh(
+                    f"{uv_run} python -m plantdx.probe --backbone {DINO_SMALL_BACKBONE} "
+                    f"--seed {shlex.quote(seed)} --num-workers 4",
+                    cwd=SRC,
+                    stream=True,
+                )
+                (frozen,) = set(root.glob(pattern)) - prior
+            sh(f"{uv_run} python -m plantdx.train --config {cfg} {args}", cwd=SRC, stream=MODE == "compare")
             run = sorted(root.glob(f"*_{name}"))[-1]
             ev = "--max-samples 512" if MODE == "smoke" else ""
-            sh(f"{uv_run} python -m plantdx.evaluate --checkpoint {run}/checkpoints/best.pt {ev}", cwd=SRC)
+            eval_name = f"eval_{run.name}"
+            if MODE == "compare":
+                ev = f"--num-workers 4 --name {eval_name}"
+            sh(
+                f"{uv_run} python -m plantdx.evaluate --checkpoint {run}/checkpoints/best.pt {ev}",
+                cwd=SRC,
+                stream=MODE == "compare",
+            )
+            if MODE == "compare":
+                (lpft,) = root.glob(f"*_{eval_name}")
+                row = comparison_row(seed, frozen, lpft)
+                comparison.append(row)
+                print("COMPARISON_SEED " + json.dumps(row), flush=True)
+    if MODE == "compare":
+        write_comparison(comparison)
     print("ALL DONE", flush=True)
 
 
