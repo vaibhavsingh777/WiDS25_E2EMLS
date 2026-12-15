@@ -26,3 +26,14 @@ Manifests: `data/manifests/plantvillage_v2.csv` and `plantdoc_v2.csv` (committed
 `build_commit_v2.txt`). Both evals used identical manifest hashes (checked by `scripts/compare_evals.py`).
 
 All four probe runs read the same PlantDoc manifest (sha256 a5776912f7e8…) and PlantVillage manifest.
+
+## Kaggle CUDA smoke test
+
+On 2026-12-15, version 2 of the private Kaggle job ran DINOv2-S LP-FT on a Tesla T4 at commit `9985cd9` with seed `1234`. It completed 30 head-only steps and 15 full fine-tuning steps, saved a checkpoint, and evaluated it. [Kaggle job](https://www.kaggle.com/code/vaibhavsingh776/plantdx-smoke-931c64c)
+
+| Split | Images | Accuracy | Macro-F1 |
+|---|---:|---:|---:|
+| PlantVillage test | 512 | 49.02% | 0.2856 |
+| PlantDoc | 512 | 17.19% | 0.1509 |
+
+Training was capped at 1,920 images and 45 steps. These subset scores verify the CUDA workflow. Checkpoint resume and the full three-seed comparison remain pending.
