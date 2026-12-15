@@ -43,3 +43,5 @@ Paths are relative to `src/plantdx/`.
 ## Workflow rule
 
 Inspect only files named in the prompt. Propose a brief plan before multi-file edits. Run only targeted pytest files unless asked for the full suite.
+
+Before reporting a new experiment, evaluation, benchmark, or verification result, update `docs/DECISIONS.md` with the measured result, setup, provenance, limitations, and any decision it changes. Record failures and inconclusive results too. Consolidate duplicate results and honor explicit read-only requests.

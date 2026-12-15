@@ -36,7 +36,7 @@ On 2026-12-15, version 2 of the private Kaggle job ran DINOv2-S LP-FT on a Tesla
 | PlantVillage test | 512 | 49.02% | 0.2856 |
 | PlantDoc | 512 | 17.19% | 0.1509 |
 
-Training was capped at 1,920 images and 45 steps. These subset scores verify the CUDA workflow. The full three-seed comparison remains pending.
+Training was capped at 1,920 images and 45 steps. These subset scores verify the CUDA workflow. The completed [three-seed comparison and CPU benchmark](DECISIONS.md) use separate runs.
 
 ### CUDA checkpoint resume
 
