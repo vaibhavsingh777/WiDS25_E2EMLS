@@ -11,6 +11,8 @@ which becomes the kernel output (`kaggle kernels output <id>`).
 """
 
 import os
+import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -24,7 +26,6 @@ SEEDS = "__SEEDS__".split()
 
 SRC = Path("/tmp/plantdx")
 OUT = Path("/kaggle/working")
-UV = Path.home() / ".local/bin/uv"
 
 
 def sh(cmd: str, cwd: Path | None = None) -> str:
@@ -41,6 +42,11 @@ def sh(cmd: str, cwd: Path | None = None) -> str:
 def main() -> None:
     sh("nvidia-smi")
     sh("curl -LsSf https://astral.sh/uv/install.sh | sh")
+    uv_path = shutil.which("uv") or shutil.which(str(Path.home() / ".local/bin/uv"))
+    if uv_path is None:
+        sys.exit("uv installer completed, but no executable was found")
+    uv = shlex.quote(uv_path)
+    uv_run = f"{uv} run --no-sync"  # Reuse the environment synced with the CUDA dependency group.
     sh(f"git clone --filter=blob:none {REPO} {SRC}")
     sh(f"git checkout --quiet {COMMIT}", cwd=SRC)
     head = sh("git rev-parse HEAD", cwd=SRC).strip()
@@ -48,9 +54,9 @@ def main() -> None:
     (OUT / "runs").mkdir(parents=True, exist_ok=True)
     os.symlink(OUT / "runs", SRC / "runs")  # run dirs go straight to the kernel output
     sh("./scripts/download_data.sh", cwd=SRC)
-    sh(f"{UV} sync --locked --no-group torch-cpu --group torch-cuda", cwd=SRC)
+    sh(f"{uv} sync --locked --no-group torch-cpu --group torch-cuda", cwd=SRC)
     sh(
-        f"{UV} run python -c \"import torch; assert torch.cuda.is_available(), 'no CUDA'; "
+        f"{uv_run} python -c \"import torch; assert torch.cuda.is_available(), 'no CUDA'; "
         f'print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0))"',
         cwd=SRC,
     )
@@ -71,11 +77,11 @@ def main() -> None:
                 ]
             sets.append(f"run_name={name}")
             args = " ".join(f"--set {s}" for s in sets)
-            sh(f"{UV} run python -m plantdx.train --config {cfg} {args}", cwd=SRC)
+            sh(f"{uv_run} python -m plantdx.train --config {cfg} {args}", cwd=SRC)
             root = SRC / "runs" / ("debug" if MODE == "smoke" else "")
             run = sorted(root.glob(f"*_{name}"))[-1]
             ev = "--max-samples 512" if MODE == "smoke" else ""
-            sh(f"{UV} run python -m plantdx.evaluate --checkpoint {run}/checkpoints/best.pt {ev}", cwd=SRC)
+            sh(f"{uv_run} python -m plantdx.evaluate --checkpoint {run}/checkpoints/best.pt {ev}", cwd=SRC)
     print("ALL DONE", flush=True)
 
 
