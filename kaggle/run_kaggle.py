@@ -18,17 +18,19 @@ import statistics
 import subprocess
 import sys
 import time
+from itertools import product
 from pathlib import Path
 
 REPO = "__REPO__"
 COMMIT = "__COMMIT__"
 CONFIGS = "__CONFIGS__".split()
-MODE = "__MODE__"  # "smoke", "resume", "full", or "compare"
+MODE = "__MODE__"  # "smoke", "resume", "full", "compare", or "unfreeze"
 SEEDS = "__SEEDS__".split()
 DINO_SMALL_CONFIG = "configs/train/dinov2_s_lpft.yaml"
 DINO_SMALL_BACKBONE = "vit_small_patch14_dinov2.lvd142m"
 SPLITS = ("test", "plantdoc")
 METRICS = ("accuracy", "macro_f1", "acc@cov50")
+UNFREEZE_ARMS = (("head", 0), ("last4", 4), ("full", -1))
 
 SRC = Path("/tmp/plantdx")
 OUT = Path("/kaggle/working")
@@ -79,9 +81,31 @@ def write_comparison(rows: list[dict]) -> None:
     print("COMPARISON " + json.dumps(summary), flush=True)
 
 
+def unfreeze_row(arm: str, seed: str, run: Path) -> dict:
+    summary = json.loads((run / "summary.json").read_text())
+    with (run / "predictions_plantdoc.jsonl").open() as handle:
+        rows = [json.loads(line) for line in handle]
+    healthy = [row for row in rows if row["label"].endswith("___healthy")]
+    return {
+        "arm": arm,
+        "seed": int(seed),
+        "run": run.name,
+        "test_accuracy": summary["test"]["accuracy"],
+        "plantdoc_accuracy": summary["plantdoc"]["accuracy"],
+        "plantdoc_macro_f1": summary["plantdoc"]["macro_f1"],
+        "plantdoc_crop_accuracy": sum(
+            row["pred"].partition("___")[0] == row["label"].partition("___")[0] for row in rows
+        )
+        / len(rows),
+        "plantdoc_healthy_to_disease": sum(not row["pred"].endswith("___healthy") for row in healthy) / len(healthy),
+    }
+
+
 def main() -> None:
     if MODE == "compare" and (CONFIGS != [DINO_SMALL_CONFIG] or len(SEEDS) != 3 or len(set(SEEDS)) != 3):
         sys.exit("compare mode requires the DINOv2-S LP-FT config and three distinct seeds")
+    if MODE == "unfreeze" and (CONFIGS != [DINO_SMALL_CONFIG] or not SEEDS):
+        sys.exit("unfreeze mode requires the shared DINOv2-S LP-FT config and at least one seed")
 
     sh("nvidia-smi")
     sh("curl -LsSf https://astral.sh/uv/install.sh | sh")
@@ -105,13 +129,18 @@ def main() -> None:
     )
 
     comparison = []
-    for cfg in CONFIGS:
+    unfreeze_results = []
+    arms = UNFREEZE_ARMS if MODE == "unfreeze" else (("", -1),)
+    for cfg, (arm, blocks) in product(CONFIGS, arms):
         for seed in SEEDS:
             if MODE == "resume":
                 sh(f"{uv_run} python scripts/verify_cuda_resume.py {shlex.quote(cfg)} {shlex.quote(seed)}", cwd=SRC)
                 continue
             name = Path(cfg).stem + f"_s{seed}"
             sets = [f"seed={seed}"]
+            if MODE == "unfreeze":
+                name += f"_{arm}"
+                sets.append(f"train.lp_unfreeze_blocks={blocks}")
             if MODE == "smoke":
                 name = f"debug_kaggle_{name}"
                 sets += [
@@ -135,24 +164,35 @@ def main() -> None:
                     stream=True,
                 )
                 (frozen,) = set(root.glob(pattern)) - prior
-            sh(f"{uv_run} python -m plantdx.train --config {cfg} {args}", cwd=SRC, stream=MODE == "compare")
+            sh(
+                f"{uv_run} python -m plantdx.train --config {cfg} {args}",
+                cwd=SRC,
+                stream=MODE in {"compare", "unfreeze"},
+            )
             run = sorted(root.glob(f"*_{name}"))[-1]
             ev = "--max-samples 512" if MODE == "smoke" else ""
             eval_name = f"eval_{run.name}"
-            if MODE == "compare":
+            if MODE in {"compare", "unfreeze"}:
                 ev = f"--num-workers 4 --name {eval_name}"
             sh(
                 f"{uv_run} python -m plantdx.evaluate --checkpoint {run}/checkpoints/best.pt {ev}",
                 cwd=SRC,
-                stream=MODE == "compare",
+                stream=MODE in {"compare", "unfreeze"},
             )
             if MODE == "compare":
                 (lpft,) = root.glob(f"*_{eval_name}")
                 row = comparison_row(seed, frozen, lpft)
                 comparison.append(row)
                 print("COMPARISON_SEED " + json.dumps(row), flush=True)
+            if MODE == "unfreeze":
+                (evaluated,) = root.glob(f"*_{eval_name}")
+                row = unfreeze_row(arm, seed, evaluated)
+                unfreeze_results.append(row)
+                print("UNFREEZE_ARM " + json.dumps(row), flush=True)
     if MODE == "compare":
         write_comparison(comparison)
+    if MODE == "unfreeze":
+        (OUT / "unfreezing.json").write_text(json.dumps({"commit": COMMIT, "arms": unfreeze_results}, indent=2) + "\n")
     print("ALL DONE", flush=True)
 
 

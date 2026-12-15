@@ -32,6 +32,23 @@ For v2, PlantVillage supplies controlled leaf images for training, validation, a
 
 The ± values are sample standard deviations across seeds on the same test set. Paired PlantDoc accuracy changes were **+0.54, −0.58, and +0.39 points**. The clearest gain was accuracy among the most confident half, which improved for all three seeds. Overall field accuracy was essentially flat. Accuracy at 50% coverage ranks the evaluation images by calibrated confidence. A threshold fixed before deployment can yield a different coverage rate on new data. [Metric implementation](../src/plantdx/evaluate.py) · [Kaggle comparison](https://www.kaggle.com/code/vaibhavsingh776/plantdx-dinov2-s-comparison)
 
+### What fine-tuning changed on PlantDoc
+
+Rejoined the frozen and fine-tuned predictions by image path and verified identical labels for all **2,572 images** in all three seed pairs. Averages across seeds expose a trade-off hidden by the **+0.12-point** change in overall accuracy. [Prediction provenance, commit `bdfce5e`](https://www.kaggle.com/code/vaibhavsingh776/plantdx-dinov2-s-comparison)
+
+| Metric | Frozen DINOv2-S | Fine-tuned DINOv2-S |
+|---|---:|---:|
+| Correct crop, ignoring condition | 70.66% | 65.09% |
+| Correct crop and condition on healthy images (847 images) | 42.38% | 33.10% |
+| Correct crop and condition on diseased images (1,725 images) | 39.75% | 44.48% |
+| Healthy images assigned a disease label, any crop | 33.84% | 49.90% |
+
+Fine-tuning gained **245** correct predictions on diseased images and lost **236** on healthy images across the three seeds. Gains included corn common rust (**5.17% → 30.46%** recall, 116 images) and tomato early blight (**40.15% → 60.61%**, 88 images). Healthy bell pepper (**81.97% → 49.18%**, 61 images) and raspberry (**79.83% → 57.14%**, 119 images) regressed. Across all six fitted models, **1,070 images** were missed every time. These are descriptive comparisons on the same field set.
+
+**Next ML experiment.** Match the fine-tuning recipe's data, classifier loss, augmentation, and validation rules while comparing a head-only control, partial backbone unfreezing, and full unfreezing. Track overall macro-F1, crop accuracy, and healthy-to-disease error together to see whether retaining more pretrained features preserves crop recognition. The existing frozen probe and LP-FT differ in several training choices, so this analysis does not isolate unfreezing as the cause. PlantDoc has already guided the hypothesis. Reserve a fresh field holdout for the final comparison.
+
+The first controlled pilot uses seed `1234` and the same six-epoch DINOv2-S recipe in all three arms. All start with one head-only epoch. The head-only control stays frozen, the partial arm unfreezes the final four ViT blocks and output normalization, and the full arm unfreezes the whole backbone. A local DINOv2-S gradient check confirmed that the three arms update **2, 60, and 176 parameter tensors**, respectively, after warmup. A launcher dry run verified routing for all three arms and the PlantDoc crop and healthy-leaf metrics. The one-seed pilot will screen for directional effects. [Shared configuration](../configs/train/dinov2_s_lpft.yaml) · [Kaggle runner](../kaggle/run_kaggle.py)
+
 ## 3. Separate calibration, shift detection, and abstention
 
 - **Calibrate on validation and verify calibration after shift.** Temperature scaling reduced MobileNetV3 expected calibration error from **0.147 to 0.0025** on PlantVillage and increased it from **0.26 to 0.57** on PlantDoc. The top half of field predictions by calibrated confidence achieved only **33%** accuracy in that run. Calibration fitted on lab images carries no guarantee for field images. [Calibration results](../README.md)
@@ -92,6 +109,19 @@ With both APIs abstaining below **0.60** calibrated confidence, the live evaluat
 | DINOv2-S FP32 | 74.11% (1,906 / 2,572) | 48.79% (930 / 1,906) |
 
 **Decision.** Keep MobileNetV3 as the CPU default at the tested resource budget. DINOv2-S improved accepted accuracy by **21.47 percentage points** at **6.45 points** lower coverage. Its loopback p99 reached **403 ms** at 70 req/s and it fell behind at 100 req/s. Check the candidate from a separate host under sustained load before setting any deployment rate or latency target. [Label mapping](../configs/plantdoc_to_plantvillage.json)
+
+The shared load client now supports fixed offered rates and reports client-side drops separately from HTTP responses. A mock transport check accounted for all 10 scheduled requests as two successes and eight client drops under a one-request cap. The separate-host benchmark is pending an available load generator. [Load client](../scripts/loadtest.py)
+
+### Sustained local follow-up
+
+With no separate load-generator host available, repeated the comparison over loopback for **60 seconds per case**, using the same 200 JPEGs, four workers, two ONNX Runtime threads per worker, and a client cap of 128 in-flight requests. Each case ran once. p99 is measured from each request's scheduled arrival and includes time spent waiting in the load client.
+
+| Offered req/s | MobileNetV3 completed | MobileNetV3 p99 | DINOv2-S completed | DINOv2-S p99 |
+|---:|---:|---:|---:|---:|
+| 70 | 4,199 / 4,200 | 1.11 s | 4,200 / 4,200 | 1.99 s |
+| 100 | 5,997 / 6,000 | 8.50 s | 4,799 / 6,000 | 3.21 s |
+
+MobileNetV3 had **four client read errors** across its two settings. At 100 req/s, DINOv2-S had **1,201 client drops (20.02%)** and completed its remaining requests in **62.01 s**, for **77.4 successful req/s** including drain time. Neither model returned a 503. The 20-second pilot measured MobileNetV3 p99 at **38 ms** at 100 req/s. The large swing in this shared-host run leaves tail latency inconclusive. At 100 req/s, the p99 comparison also reflects different numbers of completed requests. Keep MobileNetV3 as the default. An instrumented repeat could separate load-client scheduling delay from application request time before drawing conclusions about server latency.
 
 ## Interview opener
 

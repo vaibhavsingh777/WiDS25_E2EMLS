@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import timm
 import torch.nn as nn
+from timm.models.vision_transformer import VisionTransformer
 
 
 def is_vit(name: str) -> bool:
@@ -27,11 +28,16 @@ def build_model(
     return model
 
 
-def set_backbone_trainable(model: nn.Module, trainable: bool) -> None:
+def set_backbone_trainable(model: nn.Module, trainable: bool, *, last_blocks: int = -1) -> None:
     """Freeze/unfreeze everything except the classifier head (used for LP-FT)."""
-    head = {id(p) for p in model.get_classifier().parameters()}
+    if last_blocks != -1 and (not isinstance(model, VisionTransformer) or not 0 <= last_blocks <= len(model.blocks)):
+        raise ValueError("last_blocks must be -1 or between 0 and the number of ViT blocks")
+    trainable_ids = {id(p) for p in model.get_classifier().parameters()}
+    if trainable and last_blocks > 0:
+        modules = (*list(model.blocks)[-last_blocks:], model.norm, model.fc_norm)
+        trainable_ids.update(id(p) for module in modules for p in module.parameters())
     for p in model.parameters():
-        p.requires_grad = trainable or id(p) in head
+        p.requires_grad = (trainable and last_blocks == -1) or id(p) in trainable_ids
 
 
 def data_config(model: nn.Module) -> dict:

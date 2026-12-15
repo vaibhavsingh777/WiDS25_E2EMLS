@@ -138,6 +138,8 @@ def make_lr_lambda(warmup: int, total: int, lp_steps: int = 0, lp_mult: float = 
 
 
 def train(cfg: Config, resume_dir: Path | None = None, launcher: Path | None = None) -> Path:
+    if cfg.train.lp_unfreeze_blocks != -1 and (cfg.train.lp_epochs <= 0 or cfg.model.freeze_backbone):
+        raise ValueError("lp_unfreeze_blocks requires lp_epochs > 0 and freeze_backbone=false")
     stop = {"flag": False, "signal": None}
 
     def handler(signum, _frame):
@@ -279,8 +281,15 @@ def train(cfg: Config, resume_dir: Path | None = None, launcher: Path | None = N
         train_ds.set_epoch(epoch)
         if cfg.train.lp_epochs > 0:
             head_only = epoch < cfg.train.lp_epochs
-            set_backbone_trainable(model, not head_only)
-            log.info(f"epoch {epoch}: {'head only (LP)' if head_only else 'full fine-tuning'}")
+            last_blocks = cfg.train.lp_unfreeze_blocks
+            set_backbone_trainable(model, not head_only, last_blocks=last_blocks)
+            if head_only or last_blocks == 0:
+                phase = "head only (LP)"
+            elif last_blocks > 0:
+                phase = f"fine-tuning last {last_blocks} blocks and output norm"
+            else:
+                phase = "full fine-tuning"
+            log.info(f"epoch {epoch}: {phase}")
         order = torch.randperm(len(train_ds), generator=torch.Generator().manual_seed(cfg.seed + epoch)).tolist()
         order = order[state["batch_in_epoch"] * cfg.train.batch_size :]
         loader = DataLoader(

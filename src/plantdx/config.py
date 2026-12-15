@@ -43,6 +43,7 @@ class TrainCfg:
     grad_clip: float = 1.0
     layer_decay: float = 0.0  # layer-wise LR decay (ViTs), 0 = off; lr of block i = lr * decay^(depth - i)
     lp_epochs: int = 0  # LP-FT: train only the head for the first N epochs, then unfreeze the backbone
+    lp_unfreeze_blocks: int = -1  # -1 = full backbone, 0 = head only, positive = final ViT blocks and output norm
     lp_lr_mult: float = 10.0  # LR multiplier during the head-only phase
     amp: str = "none"  # none | bf16 | fp16
     num_workers: int = 6
