@@ -21,7 +21,7 @@ from pathlib import Path
 REPO = "__REPO__"
 COMMIT = "__COMMIT__"
 CONFIGS = "__CONFIGS__".split()
-MODE = "__MODE__"  # "smoke" (tiny debug run) or "full"
+MODE = "__MODE__"  # "smoke", "resume", or "full"
 SEEDS = "__SEEDS__".split()
 
 SRC = Path("/tmp/plantdx")
@@ -63,6 +63,9 @@ def main() -> None:
 
     for cfg in CONFIGS:
         for seed in SEEDS:
+            if MODE == "resume":
+                sh(f"{uv_run} python scripts/verify_cuda_resume.py {shlex.quote(cfg)} {shlex.quote(seed)}", cwd=SRC)
+                continue
             name = Path(cfg).stem + f"_s{seed}"
             sets = [f"seed={seed}"]
             if MODE == "smoke":
