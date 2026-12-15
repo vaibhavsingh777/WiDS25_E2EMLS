@@ -4,6 +4,8 @@
         --images data/manifests/plantdoc_v2.csv --out runs/<dir>/loadtest.jsonl
 
 `concurrency` virtual users each send a request, wait for the response, and repeat.
+With `--rate`, schedule a fixed number of requests per second and use concurrency
+as the in-flight cap. Count excess arrivals as client drops.
 Prints and appends one JSON summary line: throughput, latency percentiles, error counts.
 """
 
@@ -21,6 +23,17 @@ import httpx
 import numpy as np
 
 
+async def request(client: httpx.AsyncClient, url: str, body: bytes, started_at: float, lat: list, codes: dict) -> None:
+    try:
+        response = await client.post(f"{url}/v1/predict", files={"file": ("leaf.jpg", body, "image/jpeg")})
+        code = response.status_code
+    except httpx.HTTPError as error:
+        code = type(error).__name__
+    codes[code] = codes.get(code, 0) + 1
+    if code == 200:
+        lat.append((time.perf_counter() - started_at) * 1000)
+
+
 async def user(
     client: httpx.AsyncClient,
     url: str,
@@ -32,15 +45,23 @@ async def user(
 ) -> None:
     while time.perf_counter() < stop_at:
         body = rng.choice(payloads)
-        t0 = time.perf_counter()
-        try:
-            r = await client.post(f"{url}/v1/predict", files={"file": ("leaf.jpg", body, "image/jpeg")})
-            code = r.status_code
-        except httpx.HTTPError as e:
-            code = type(e).__name__
-        codes[code] = codes.get(code, 0) + 1
-        if code == 200:
-            lat.append((time.perf_counter() - t0) * 1000)
+        await request(client, url, body, time.perf_counter(), lat, codes)
+
+
+async def fixed_rate(client, args, payloads, start, lat, codes) -> None:
+    rng = random.Random(0)
+    outstanding = set()
+    for index in range(round(args.rate * args.duration)):
+        scheduled = start + index / args.rate
+        await asyncio.sleep(max(0, scheduled - time.perf_counter()))
+        body = rng.choice(payloads)
+        if len(outstanding) >= args.concurrency:
+            codes["client_drop"] = codes.get("client_drop", 0) + 1
+            continue
+        task = asyncio.create_task(request(client, args.url, body, scheduled, lat, codes))
+        outstanding.add(task)
+        task.add_done_callback(outstanding.discard)
+    await asyncio.gather(*outstanding)
 
 
 async def run(args) -> dict:
@@ -63,12 +84,18 @@ async def run(args) -> dict:
         codes: dict = {}
         t0 = time.perf_counter()
         stop_at = t0 + args.duration
-        await asyncio.gather(
-            *[user(client, args.url, payloads, stop_at, lat, codes, random.Random(i)) for i in range(args.concurrency)]
-        )
+        if args.rate:
+            await fixed_rate(client, args, payloads, t0, lat, codes)
+        else:
+            await asyncio.gather(
+                *[
+                    user(client, args.url, payloads, stop_at, lat, codes, random.Random(i))
+                    for i in range(args.concurrency)
+                ]
+            )
         elapsed = time.perf_counter() - t0
     a = np.array(lat) if lat else np.array([np.nan])
-    return {
+    result = {
         "label": args.label,
         "concurrency": args.concurrency,
         "duration_s": round(elapsed, 2),
@@ -82,6 +109,9 @@ async def run(args) -> dict:
         "p99_ms": float(np.percentile(a, 99)),
         "mean_ms": float(a.mean()),
     }
+    if args.rate:
+        result.update(offered_rps=args.rate, scheduled_requests=round(args.rate * args.duration))
+    return result
 
 
 def main() -> None:
@@ -89,12 +119,17 @@ def main() -> None:
     ap.add_argument("--url", default="http://127.0.0.1:8000")
     ap.add_argument("--concurrency", type=int, default=32)
     ap.add_argument("--duration", type=float, default=30)
+    ap.add_argument("--rate", type=float, default=0, help="fixed offered requests per second, 0 for closed-loop")
     ap.add_argument("--images", default="data/manifests/plantdoc_v2.csv")
     ap.add_argument("--raw-root", default="data/raw")
     ap.add_argument("--num-images", type=int, default=200)
     ap.add_argument("--label", default="")
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
+    if args.concurrency < 1 or not np.isfinite(args.duration) or args.duration <= 0:
+        ap.error("concurrency and duration must be positive and finite")
+    if not np.isfinite(args.rate) or args.rate < 0 or (args.rate and round(args.rate * args.duration) < 1):
+        ap.error("rate must be finite and nonnegative and schedule at least one request when enabled")
     res = asyncio.run(run(args))
     print(json.dumps(res))
     if args.out:

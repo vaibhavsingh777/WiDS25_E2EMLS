@@ -45,3 +45,5 @@ Paths are relative to `src/plantdx/`.
 Inspect only files named in the prompt. Propose a brief plan before multi-file edits. Run only targeted pytest files unless asked for the full suite.
 
 Before reporting a new experiment, evaluation, benchmark, or verification result, update `docs/DECISIONS.md` with the measured result, setup, provenance, limitations, and any decision it changes. Record failures and inconclusive results too. Consolidate duplicate results and honor explicit read-only requests.
+
+Commit and push verified project milestones to the tracked GitHub branch as the project progresses. Keep commits scoped to authorized changes.
