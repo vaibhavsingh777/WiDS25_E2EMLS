@@ -61,6 +61,8 @@ Kaggle completed all three six-epoch arms at **3,558 steps each**. Checkpoints w
 
 Partial unfreezing gained **1.75 percentage points** in PlantDoc accuracy and **2.10 points** in crop accuracy over full unfreezing. Its healthy-leaf false alarm rate was **0.47 points higher** than full unfreezing and **16.65 points higher** than head-only training. Partial unfreezing is a candidate to replicate for field accuracy. The healthy-leaf error remains unresolved. This is one seed, and PlantDoc helped motivate the experiment, so confirm the result across seeds and on a fresh field holdout before selecting a recipe.
 
+Kaggle accepted replication version 1 at commit `3b37279`. The single private job repeats head-only training, the last four blocks and output normalization, and full unfreezing for seeds `2345` and `3456` using the pilot recipe. Together with seed `1234`, these runs will let us compare paired changes in field accuracy, macro-F1, crop accuracy, and healthy-leaf false alarms. [Kaggle replication](https://www.kaggle.com/code/vaibhavsingh776/plantdx-dinov2-s-unfreeze-replication)
+
 ## 3. Separate calibration, shift detection, and abstention
 
 - **Calibrate on validation and verify calibration after shift.** Temperature scaling reduced MobileNetV3 expected calibration error from **0.147 to 0.0025** on PlantVillage and increased it from **0.26 to 0.57** on PlantDoc. The top half of field predictions by calibrated confidence achieved only **33%** accuracy in that run. Calibration fitted on lab images carries no guarantee for field images. [Calibration results](../README.md)
