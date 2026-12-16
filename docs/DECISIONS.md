@@ -49,6 +49,18 @@ Fine-tuning gained **245** correct predictions on diseased images and lost **236
 
 The first controlled pilot uses seed `1234` and the same six-epoch DINOv2-S recipe in all three arms. All start with one head-only epoch. The head-only control stays frozen, the partial arm unfreezes the final four ViT blocks and output normalization, and the full arm unfreezes the whole backbone. A local DINOv2-S gradient check confirmed that the three arms update **2, 60, and 176 parameter tensors**, respectively, after warmup. A launcher dry run verified routing for all three arms and the PlantDoc crop and healthy-leaf metrics. Kaggle accepted version 1 at commit `3b79343`. The one-seed pilot will screen for directional effects. [Shared configuration](../configs/train/dinov2_s_lpft.yaml) · [Private Kaggle pilot](https://www.kaggle.com/code/vaibhavsingh776/plantdx-dinov2-s-unfreeze)
 
+### Controlled unfreezing pilot results
+
+Kaggle completed all three six-epoch arms at **3,558 steps each**. Checkpoints were selected by PlantVillage validation macro-F1, which was **0.9091**, **0.9912**, and **0.9924** for head-only, last four blocks, and full unfreezing respectively. [Kaggle pilot logs](https://www.kaggle.com/code/vaibhavsingh776/plantdx-dinov2-s-unfreeze)
+
+| Arm | PlantVillage test accuracy | PlantDoc accuracy | PlantDoc macro-F1 | PlantDoc crop accuracy | Healthy assigned a disease |
+|---|---:|---:|---:|---:|---:|
+| Head only | 92.44% | 41.84% | 0.3964 | 70.45% | 34.95% |
+| Last four blocks and output norm | 99.20% | 42.77% | 0.4014 | 67.38% | 51.59% |
+| Full unfreezing | 99.31% | 41.02% | 0.3935 | 65.28% | 51.12% |
+
+Partial unfreezing gained **1.75 percentage points** in PlantDoc accuracy and **2.10 points** in crop accuracy over full unfreezing. Its healthy-leaf false alarm rate was **0.47 points higher** than full unfreezing and **16.65 points higher** than head-only training. Partial unfreezing is a candidate to replicate for field accuracy. The healthy-leaf error remains unresolved. This is one seed, and PlantDoc helped motivate the experiment, so confirm the result across seeds and on a fresh field holdout before selecting a recipe.
+
 ## 3. Separate calibration, shift detection, and abstention
 
 - **Calibrate on validation and verify calibration after shift.** Temperature scaling reduced MobileNetV3 expected calibration error from **0.147 to 0.0025** on PlantVillage and increased it from **0.26 to 0.57** on PlantDoc. The top half of field predictions by calibrated confidence achieved only **33%** accuracy in that run. Calibration fitted on lab images carries no guarantee for field images. [Calibration results](../README.md)
