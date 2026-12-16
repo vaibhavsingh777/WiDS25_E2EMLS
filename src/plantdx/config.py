@@ -40,6 +40,7 @@ class TrainCfg:
     label_smoothing: float = 0.1
     class_weight_power: float = 0.5  # loss weight = (1/freq)^p, p=0 disables
     bg_replace_p: float = 0.0  # background-replacement augmentation probability
+    field_scene_p: float = 0.0  # fraction of background replacements using scaled leaf scenes
     grad_clip: float = 1.0
     layer_decay: float = 0.0  # layer-wise LR decay (ViTs), 0 = off; lr of block i = lr * decay^(depth - i)
     lp_epochs: int = 0  # LP-FT: train only the head for the first N epochs, then unfreeze the backbone

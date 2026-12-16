@@ -112,3 +112,34 @@ def test_augmentation_is_function_of_seed_epoch_idx(tmp_path):
     assert torch.equal(a, ds[1][0])
     ds.set_epoch(1)
     assert not torch.equal(a, ds[1][0])
+
+
+def test_field_scene_uses_a_deterministic_same_class_leaf(tmp_path, monkeypatch):
+    import numpy as np
+    from PIL import ImageDraw
+
+    from plantdx.data import dataset
+
+    monkeypatch.setattr(dataset, "random_background", lambda size, rng: Image.new("RGB", size))
+    colors = [(255, 0, 0), (0, 255, 0), (0, 0, 255)]
+    rows = []
+    for idx, color in enumerate(colors):
+        original = Image.new("RGB", (96, 96))
+        segmented = Image.new("RGB", original.size)
+        bounds = (20, 20, 76, 76)
+        ImageDraw.Draw(original).rectangle(bounds, fill=color)
+        ImageDraw.Draw(segmented).rectangle(bounds, fill="white")
+        original.save(tmp_path / f"{idx}.png")
+        segmented.save(tmp_path / f"seg{idx}.png")
+        rows.append({"path": f"{idx}.png", "label_idx": str(idx // 2), "seg_path": f"seg{idx}.png"})
+    ds = dataset.ManifestDataset(rows, tmp_path, np.asarray, bg_replace_p=1, field_scene_p=1, seed=5)
+
+    saw_donor = False
+    for epoch in range(20):
+        ds.set_epoch(epoch)
+        scene, label, _ = ds[0]
+        assert label == 0 and np.array_equal(scene, ds[0][0])
+        assert not np.any(scene[:, :, 2])
+        assert 0 < np.count_nonzero(scene[:, :, 0] == 255) < 57**2
+        saw_donor |= bool(np.any(scene[:, :, 1] == 255))
+    assert saw_donor

@@ -183,6 +183,7 @@ def train(cfg: Config, resume_dir: Path | None = None, launcher: Path | None = N
         train_transform(cfg.model.img_size, dc["mean"], dc["std"]),
         bg_replace_p=cfg.train.bg_replace_p,
         seed=cfg.seed,
+        field_scene_p=cfg.train.field_scene_p,
     )
     val_ds = ManifestDataset(
         val_rows, Path(cfg.data.raw_root), eval_transform(cfg.model.img_size, dc["mean"], dc["std"])

@@ -1,0 +1,20 @@
+run_name: dinov2_s_last4_field_scene
+model:
+  name: vit_small_patch14_dinov2.lvd142m
+  img_size: 224
+  drop_rate: 0.0
+  drop_path_rate: 0.1
+train:
+  epochs: 6
+  lp_epochs: 1
+  lp_unfreeze_blocks: 4
+  lp_lr_mult: 10.0
+  batch_size: 64
+  lr: 1.0e-4
+  layer_decay: 0.65
+  weight_decay: 0.05
+  warmup_steps: 200
+  bg_replace_p: 0.5
+  field_scene_p: 0.5
+  amp: fp16
+  num_workers: 4

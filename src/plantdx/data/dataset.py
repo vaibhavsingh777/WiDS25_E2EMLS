@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import csv
 import random
+from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 import torch
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, ImageOps
 from torch.utils.data import Dataset
 from torchvision import transforms as T
 
@@ -76,6 +77,26 @@ def replace_background(color: Image.Image, segmented: Image.Image, rng: random.R
     return Image.composite(color, bg, mask)
 
 
+def leaf_cutout(color: Image.Image, segmented: Image.Image) -> Image.Image | None:
+    mask = leaf_mask(segmented).resize(color.size)
+    bounds = mask.getbbox()
+    if bounds is None:
+        return None
+    leaf = color.crop(bounds)
+    leaf.putalpha(mask.crop(bounds))
+    return leaf
+
+
+def paste_leaf(scene: Image.Image, leaf: Image.Image, scale: float, center: tuple[float, float]) -> None:
+    width, height = scene.size
+    leaf = ImageOps.contain(
+        leaf, (max(1, round(scale * width)), max(1, round(scale * height))), Image.Resampling.LANCZOS
+    )
+    x = round(center[0] * width - leaf.width / 2)
+    y = round(center[1] * height - leaf.height / 2)
+    scene.paste(leaf, (x, y), leaf)
+
+
 # --- transforms --------------------------------------------------------------------
 
 
@@ -115,14 +136,29 @@ class ManifestDataset(Dataset):
     """
 
     def __init__(
-        self, rows: list[dict[str, str]], raw_root: Path, transform: Callable, bg_replace_p: float = 0.0, seed: int = 0
+        self,
+        rows: list[dict[str, str]],
+        raw_root: Path,
+        transform: Callable,
+        bg_replace_p: float = 0.0,
+        seed: int = 0,
+        *,
+        field_scene_p: float = 0.0,
     ):
+        if not 0 <= field_scene_p <= 1:
+            raise ValueError("field_scene_p must be between 0 and 1")
         self.rows = rows
         self.raw_root = Path(raw_root)
         self.transform = transform
         self.bg_replace_p = bg_replace_p
+        self.field_scene_p = field_scene_p
         self.seed = seed
         self.epoch = 0
+        self.segmented_by_label: dict[str, list[int]] = defaultdict(list)
+        if field_scene_p > 0:
+            for idx, row in enumerate(rows):
+                if row.get("seg_path"):
+                    self.segmented_by_label[row["label_idx"]].append(idx)
 
     def set_epoch(self, epoch: int) -> None:
         self.epoch = epoch
@@ -139,10 +175,37 @@ class ManifestDataset(Dataset):
                 rng = random.Random(self.sample_seed(idx))
                 if rng.random() < self.bg_replace_p:
                     seg = Image.open(self.raw_root / r["seg_path"]).convert("RGB")
+                    if self.field_scene_p > 0:
+                        scene_rng = random.Random(f"field_scene:{self.sample_seed(idx)}")
+                        if scene_rng.random() < self.field_scene_p:
+                            scene = self.field_scene(idx, img, seg, scene_rng)
+                            if scene is not None:
+                                return scene
                     img = replace_background(img, seg, rng)
         except Exception as e:
             raise RuntimeError(f"failed to load sample {idx} ({path}): {e}") from e
         return img
+
+    def field_scene(
+        self, idx: int, color: Image.Image, segmented: Image.Image, rng: random.Random
+    ) -> Image.Image | None:
+        primary = leaf_cutout(color, segmented)
+        if primary is None:
+            return None
+        scene = random_background(color.size, rng)
+        center = (0.5, 0.5)
+        if rng.random() < 0.5:
+            donor_idx = rng.choice(self.segmented_by_label[self.rows[idx]["label_idx"]])
+            if donor_idx != idx:
+                donor = self.rows[donor_idx]
+                with Image.open(self.raw_root / donor["path"]) as donor_color:
+                    with Image.open(self.raw_root / donor["seg_path"]) as donor_segmented:
+                        secondary = leaf_cutout(donor_color.convert("RGB"), donor_segmented)
+                if secondary is not None:
+                    paste_leaf(scene, secondary, rng.uniform(0.25, 0.45), (0.69, 0.53))
+                    center = (0.36, 0.47)
+        paste_leaf(scene, primary, rng.uniform(0.35, 0.65), center)
+        return scene
 
     def sample_seed(self, idx: int) -> int:
         return hash((self.seed, self.epoch, idx)) % 2**63
