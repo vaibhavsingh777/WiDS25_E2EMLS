@@ -81,6 +81,19 @@ Kaggle accepted version 1 at commit `49632f2`. One private job compares the last
 
 All **9** targeted dataset tests passed, including deterministic scene rendering and donor label isolation. A config comparison confirmed that the scene probability is the sole training-setting difference. This paired pilot tests the joint effect of scale and multiple leaves. Compare PlantDoc macro-F1, crop accuracy, and healthy-leaf false alarms, then separate the two augmentation effects if the combined recipe warrants further testing.
 
+Both arms completed **3,558 training steps**. Predictions were joined by image path and verified against identical labels for **2,572** PlantDoc images, including **847** healthy leaves. [Kaggle pilot results](https://www.kaggle.com/code/vaibhavsingh776/plantdx-dinov2-s-field-scenes)
+
+| Metric | Control | Scale and multi-leaf scenes |
+|---|---:|---:|
+| PlantVillage test accuracy | 99.22% | 99.13% |
+| PlantDoc accuracy | 42.77% | 44.98% |
+| PlantDoc macro-F1 | 0.4014 | 0.4298 |
+| PlantDoc crop accuracy | 67.38% | 70.72% |
+| Healthy assigned a disease | 51.59% (437 / 847) | 45.10% (382 / 847) |
+| PlantDoc accuracy at 50% coverage | 57.39% | 59.64% |
+
+The treatment corrected **116** predictions that the control missed and broke **59** that the control got right, a net gain of **57** images or **2.22 percentage points**. Healthy-leaf false alarms fell **6.49 points**. Replicate the matched comparison before adopting the combined augmentation. This one-seed pilot measures both changes together, and PlantDoc already informed the hypothesis.
+
 ## 3. Separate calibration, shift detection, and abstention
 
 - **Calibrate on validation and verify calibration after shift.** Temperature scaling reduced MobileNetV3 expected calibration error from **0.147 to 0.0025** on PlantVillage and increased it from **0.26 to 0.57** on PlantDoc. The top half of field predictions by calibrated confidence achieved only **33%** accuracy in that run. Calibration fitted on lab images carries no guarantee for field images. [Calibration results](../README.md)
