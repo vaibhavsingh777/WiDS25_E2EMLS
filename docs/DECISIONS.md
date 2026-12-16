@@ -75,6 +75,12 @@ All six replication runs completed in about **4 hours 39 minutes** of job execut
 
 Partial unfreezing improved PlantDoc accuracy over full unfreezing by **1.75, 4.55, and 2.64 percentage points** across the three seeds, for a mean gain of **2.98 points**. Crop accuracy improved **2.66 points** on average. Healthy-leaf false alarms rose **0.71 points** versus full unfreezing and **15.94 points** versus head-only training. Use partial unfreezing as the baseline for the planned scale and multi-leaf augmentation experiment. PlantDoc informed this choice, so confirm the eventual recipe on a fresh field holdout.
 
+### Scale and multi-leaf augmentation pilot
+
+Kaggle accepted version 1 at commit `49632f2`. One private job compares the last-four-block control with the same recipe plus field-scene augmentation, using seed `1234` and six epochs per arm. Both replace backgrounds with probability **0.50** on training samples with a segmented counterpart. The treatment converts half of those replacements into scenes with a reduced-size leaf. Half of the new scenes attempt to add a second segmented leaf of the same class from the training split. An unavailable second leaf falls back to a single-leaf scene. [Control config](../configs/train/dinov2_s_last4_control.yaml) · [Treatment config](../configs/train/dinov2_s_last4_field_scene.yaml) · [Kaggle job](https://www.kaggle.com/code/vaibhavsingh776/plantdx-dinov2-s-field-scenes)
+
+All **9** targeted dataset tests passed, including deterministic scene rendering and donor label isolation. A config comparison confirmed that the scene probability is the sole training-setting difference. This paired pilot tests the joint effect of scale and multiple leaves. Compare PlantDoc macro-F1, crop accuracy, and healthy-leaf false alarms, then separate the two augmentation effects if the combined recipe warrants further testing.
+
 ## 3. Separate calibration, shift detection, and abstention
 
 - **Calibrate on validation and verify calibration after shift.** Temperature scaling reduced MobileNetV3 expected calibration error from **0.147 to 0.0025** on PlantVillage and increased it from **0.26 to 0.57** on PlantDoc. The top half of field predictions by calibrated confidence achieved only **33%** accuracy in that run. Calibration fitted on lab images carries no guarantee for field images. [Calibration results](../README.md)
