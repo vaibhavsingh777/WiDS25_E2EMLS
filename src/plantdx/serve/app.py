@@ -24,6 +24,7 @@ from pathlib import Path
 import numpy as np
 import onnxruntime as ort
 from fastapi import FastAPI, File, HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from starlette.concurrency import run_in_threadpool
 
@@ -108,6 +109,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="plantdx", version="0.2.0", lifespan=lifespan)
+
+
+@app.get("/", include_in_schema=False)
+async def home():
+    return FileResponse(Path(__file__).with_name("index.html"))
 
 
 @app.get("/healthz")

@@ -189,6 +189,12 @@ With no separate load-generator host available, repeated the comparison over loo
 
 MobileNetV3 had **four client read errors** across its two settings. At 100 req/s, DINOv2-S had **1,201 client drops (20.02%)** and completed its remaining requests in **62.01 s**, for **77.4 successful req/s** including drain time. Neither model returned a 503. The 20-second pilot measured MobileNetV3 p99 at **38 ms** at 100 req/s. The large swing in this shared-host run leaves tail latency inconclusive. At 100 req/s, the p99 comparison also reflects different numbers of completed requests. Keep MobileNetV3 as the default. An instrumented repeat could separate load-client scheduling delay from application request time before drawing conclusions about server latency.
 
+### Leaf upload frontend · 2026-12-18
+
+Serve [the responsive page](../src/plantdx/serve/index.html) from FastAPI at `/` using the existing model and prediction endpoints. This keeps inference on the same origin without a separate frontend build. Hide guesses on abstention and show the API retake message.
+
+On the local working tree based on `01fb7ed`, `uv run pytest -q tests/test_serving.py` passed all 14 tests. A temporary Playwright check used headless Chrome and local Uvicorn with the three-class ONNX fixture from that test file. A green PNG produced three confidence bars, a black PNG produced the retake view with zero bars, and a corrupt PNG disabled submission. Both result states fit a 375 px viewport without horizontal overflow. This verifies browser integration only. No trained export was configured for this check. The serving model decision is unchanged.
+
 ## Interview opener
 
 > I started with a 97% lab classifier and built an evaluation that exposed how poorly lab accuracy predicted field performance. On the same field benchmark, frozen DINOv2 features gave a much larger gain than fine-tuning DINOv2-S. I then tested confidence under shift and measured serving cost so I could explain both when the model should answer and which model was practical to run.

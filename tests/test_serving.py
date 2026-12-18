@@ -168,3 +168,11 @@ def test_bad_upload_is_422_and_health_metrics(client):
     assert client.get("/readyz").json()["status"] == "ready"
     m = client.get("/metrics").text
     assert 'plantdx_requests_total{status="bad_image"}' in m
+
+
+def test_leaf_upload_page(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert page.headers["content-type"].startswith("text/html")
+    assert 'type="file"' in page.text
+    assert "/v1/predict" in page.text
