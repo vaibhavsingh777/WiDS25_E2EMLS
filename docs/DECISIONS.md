@@ -211,3 +211,7 @@ On the local working tree based on `01fb7ed`, `uv run pytest -q tests/test_servi
 ## Interview opener
 
 > I started with a 97% lab classifier and built an evaluation that exposed how poorly lab accuracy predicted field performance. On the same field benchmark, frozen DINOv2 features gave a much larger gain than fine-tuning DINOv2-S. I then tested confidence under shift and measured serving cost so I could explain both when the model should answer and which model was practical to run.
+
+### Trained model browser smoke test
+
+On 2026-12-18, headless Chrome uploaded a local PlantDoc Apple Scab Leaf photo through the frontend on Uvicorn loopback at code commit `1061da9`. The MobileNetV3 background-augmentation FP32 export from run `20261211-022722_mnv3_bgaug` (SHA-256 prefix `420653d21065`) returned HTTP 200 and predicted apple scab at 99.78% model confidence. The browser showed the result and three ranked scores. This single previously available evaluation image verifies the live upload path. It cannot establish accuracy or calibration. The serving default decision is unchanged.
