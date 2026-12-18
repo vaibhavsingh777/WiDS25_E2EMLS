@@ -94,7 +94,14 @@ Both arms completed **3,558 training steps**. Predictions were joined by image p
 
 The treatment corrected **116** predictions that the control missed and broke **59** that the control got right, a net gain of **57** images or **2.22 percentage points**. Healthy-leaf false alarms fell **6.49 points**. Replicate the matched comparison before adopting the combined augmentation. This one-seed pilot measures both changes together, and PlantDoc already informed the hypothesis.
 
-On 2026-12-17, Kaggle accepted replication version 1 at commit `d6aa9c7`. One private job repeats both six-epoch configurations for seeds `2345` and `3456`. Together with seed `1234`, the matched runs will show whether the gains in PlantDoc accuracy and macro-F1 hold across seeds and whether healthy-leaf false alarms fall consistently. [Kaggle replication](https://www.kaggle.com/code/vaibhavsingh776/plantdx-dinov2-s-field-scenes-replication)
+On 2026-12-17, private Kaggle replication v1 at `d6aa9c7` completed all four six-epoch DINOv2-S last-four-block runs in about 3 h 9 min. The logs report these paired results on 2,572 PlantDoc images, with control first and combined augmentation second.
+
+| Seed | Accuracy | Macro-F1 |
+|---|---:|---:|
+| 2345 | 44.40% → 45.57% | 0.4223 → 0.4364 |
+| 3456 | 43.93% → 46.35% | 0.4186 → 0.4456 |
+
+Including pilot seed 1234, mean accuracy rose from **43.70% to 45.63%** (+1.93 percentage points) and mean macro-F1 from **0.4141 to 0.4373** using rounded summaries. Both improved on every seed. Advance combined augmentation as the field candidate. The summaries do not establish whether healthy-leaf false alarms fell across seeds. Check predictions before adoption and use a fresh holdout for independent validation because PlantDoc guided development. [Kaggle replication](https://www.kaggle.com/code/vaibhavsingh776/plantdx-dinov2-s-field-scenes-replication)
 
 ## 3. Separate calibration, shift detection, and abstention
 
