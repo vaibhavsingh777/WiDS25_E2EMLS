@@ -1,9 +1,30 @@
 # plantdx: plant disease diagnosis, from lab accuracy to field reliability
 
-An end-to-end ML system for classifying 38 leaf diseases across 14 crops. Version 1 of this
+An end-to-end ML system for classifying 38 crop and leaf-condition classes across 14 crops. Version 1 of this
 project (WiDS 2025, kept in [`legacy/`](legacy/)) reported 97% accuracy on PlantVillage. This
 rebuild asks the question an ML engineer should ask next: **does that number survive real field
 photos, and can the model be served cheaply and safely?**
+
+## Run the browser demo
+
+From the repository root, start the app with the local FP32 MobileNetV3 export used in the browser smoke test.
+
+```bash
+PLANTDX_MODEL_DIR=artifacts/20261211-022722_mnv3_bgaug \
+  uv run uvicorn plantdx.serve.app:app --host 127.0.0.1 --port 8000
+```
+
+Open [the local demo](http://127.0.0.1:8000/), choose a JPG, PNG or WebP up to 10 MiB, and select **Analyze leaf**. The page displays the leading crop and condition with three ranked scores. When confidence falls below the model threshold, follow the retake prompt and photograph one leaf in focus. High confidence can still accompany a wrong prediction on field images. Press **Ctrl+C** in the serving terminal to stop.
+
+On a fresh checkout, supply an export directory containing `model_fp32.onnx` and its matching `meta.json`. The [quick start](#quick-start) includes the export command for an existing checkpoint.
+
+## Field evaluation and model choice
+
+**MobileNetV3 serves the demo.** In the short four-worker CPU test at eight concurrent clients it completed 360 requests/s with 54.9 ms p99 latency. The tested DINOv2-S checkpoint completed 83.7 requests/s with 163.9 ms p99. Sustained shared-host timings varied, so these figures describe that setup. [Serving measurements](docs/DECISIONS.md)
+
+**DINOv2-S is the field-accuracy candidate.** Across three matched seeds, scale and multi-leaf augmentation raised mean PlantDoc accuracy from 43.70% to 45.63%. Healthy-leaf disease false alarms fell for every seed, but still affected 44.27–48.17% of healthy images. The executed report includes full-benchmark metrics and an offline, reproducible 200-image sample. [Prediction report](report.ipynb) · [PlantDoc image audit](notebooks/PlantDoc_EDA.ipynb)
+
+**The apple evaluation gave mixed results.** On 1,108 healthy or scab apple images, accuracy changed from 74.73% to 74.64% for one seed and from 76.71% to 78.79% for the other. PlantDoc informed recipe selection, and overlap between the apple images and earlier datasets remains unchecked. The apple result supports a conclusion limited to those two classes and seeds. [Validation record](docs/DECISIONS.md#apple-field-validation-results)
 
 ## Results (all numbers from committed code; run directories listed in `docs/RESULTS.md`)
 
@@ -161,7 +182,7 @@ confidence histogram as a drift signal), `/v1/model`.
 - [x] Phase 2: ONNX/INT8 export, FastAPI service, load testing, Docker, CI
 - [x] Phase 1b (part 1): frozen-backbone linear probes (MobileNetV3, CLIP, DINOv2-S/B)
 - [x] Shift detection on frozen features (MSP vs kNN vs Mahalanobis); system design doc (`docs/DESIGN.md`)
-- [ ] Phase 1b (part 2): LP-FT fine-tuning of DINOv2, 3 seeds per arm, scale/multi-leaf augmentation
+- [x] DINOv2-S fine-tuning, three-seed unfreezing comparison, and paired scale/multi-leaf augmentation evaluation
 - [ ] Phase 2b: accuracy-aware INT8 (exclude SE/hard-swish, entropy calibration) or QAT; native load generator (k6/oha) on a separate machine
 - [ ] Phase 3: federated learning with a hand-written gRPC FedAvg/FedProx server, non-IID (Dirichlet) clients, client dropout
 - [ ] Phase 4: RAG agronomy assistant (classifier → retrieval over treatment guides → cited answer), Next.js frontend
