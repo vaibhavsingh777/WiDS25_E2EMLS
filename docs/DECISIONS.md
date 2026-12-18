@@ -108,6 +108,18 @@ Including pilot seed 1234, mean accuracy rose from **43.70% to 45.63%** (+1.93 p
 - **Calibrate on validation and verify calibration after shift.** Temperature scaling reduced MobileNetV3 expected calibration error from **0.147 to 0.0025** on PlantVillage and increased it from **0.26 to 0.57** on PlantDoc. The top half of field predictions by calibrated confidence achieved only **33%** accuracy in that run. Calibration fitted on lab images carries no guarantee for field images. [Calibration results](../README.md)
 - **Measure whether an image is unfamiliar and whether a prediction is wrong.** With frozen DINOv2-B features, Mahalanobis distance reached **0.992 AUROC** for lab versus field. A threshold retaining **95%** of lab validation admitted **1.7%** of field images. Within PlantDoc, Mahalanobis reached **0.584 AUROC** for finding wrong answers, while max softmax reached **0.682**. Feature distance is useful as an offline shift signal. The observed coverage makes that threshold a poor default for a field-facing product. The current API uses confidence abstention. The embedding gate remains offline. [Shift experiments](../README.md) · [Serving implementation](../src/plantdx/serve/app.py)
 
+### Apple field validation submission
+
+On 2026-12-18 Kaggle accepted [private job v1](https://www.kaggle.com/code/vaibhavsingh776/plantdx-apple-field-validation) for the four replication checkpoints (control and augmentation, seeds 2345 and 3456). The [apple CSV](https://www.kaggle.com/datasets/piantic/plantpathology-apple-dataset) contains 1,108 original Train_ rows marked healthy or scab. Exclude added images, Test_ rows, rust and mixed diagnoses. Evaluate full-output accuracy, two-label macro-F1 and healthy error. Submission only, no model decision yet. Overlap is unchecked and this cannot establish generalization across crops.
+
+Kaggle usage through submission on Dec 18 included six CLI operations for this launch (five reads and one push), plus three earlier status/log reads for the previous run. These count commands, not underlying HTTP requests. Remaining quota unknown. No polling after submission.
+
+### PlantDoc image audit · 2026-12-18
+
+[Executed notebook](../notebooks/PlantDoc_EDA.ipynb) on the local raw PlantDoc train and test folders with Pillow, SHA-256 and seed 42 for sampling. All 2,572 images decoded across 28 labels and 13 crop tokens. Folder counts ranged from 2 to 191. There were 12 extra byte-identical copies, 11 digest groups spanning splits and 9 spanning labels. These groups may overlap. Both splits are evaluation data. Review conflicting labels before interpreting errors and keep the committed benchmark unchanged. Hashes miss re-encodings and this audit does not check other datasets.
+
+At 256 short-side resize and 224 center crop, estimated median retained area was 57.4% and 12.9% of images retained less than half. Inspect crops for missed symptoms. Area alone cannot measure lesion loss. The notebook executed and validated with five saved figures.
+
 ## 4. Verify recoverability before spending GPU time
 
 The Kaggle smoke run completed **30 head-only and 15 full fine-tuning steps** on a T4, then loaded the saved checkpoint for evaluation. The separate resume check sent SIGTERM during full fine-tuning, saved step **36**, and reached step **45** after restart. Model weights, optimizer, scheduler, AMP scaler, and trainer state exactly matched an uninterrupted run under deterministic CUDA settings. The check covers one GPU setup, seed, and interruption. The trainer uses atomic checkpoint replacement and records code, configuration, and data provenance to make recovery auditable. [Smoke and resume records](RESULTS.md#kaggle-cuda-smoke-test) · [Resume check](../scripts/verify_cuda_resume.py)
