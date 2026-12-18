@@ -41,3 +41,4 @@ Training was capped at 1,920 images and 45 steps. These subset scores verify the
 ### CUDA checkpoint resume
 
 On 2026-12-15, the private Kaggle resume job at commit `6fce26f` used the same DINOv2-S config and seed with deterministic CUDA operations enabled. SIGTERM saved a checkpoint at step 36 during full fine-tuning. At step 45, the resumed and uninterrupted checkpoints matched exactly for model weights, optimizer, scheduler, AMP scaler, and trainer state. Both runs reached a best validation macro-F1 of 0.3033. [Kaggle resume job](https://www.kaggle.com/code/vaibhavsingh776/plantdx-cuda-resume)
+app
