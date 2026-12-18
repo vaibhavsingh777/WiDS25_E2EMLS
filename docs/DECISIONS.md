@@ -114,6 +114,19 @@ On 2026-12-18 Kaggle accepted [private job v1](https://www.kaggle.com/code/vaibh
 
 Kaggle usage through submission on Dec 18 included six CLI operations for this launch (five reads and one push), plus three earlier status/log reads for the previous run. These count commands, not underlying HTTP requests. Remaining quota unknown. No polling after submission.
 
+### Apple field validation results
+
+Kaggle reported v1 complete. The job evaluated all four saved DINOv2-S checkpoints from the field-scene replication on the same 1,108 healthy and scab apple images described above. Predictions used the full classifier output. Macro-F1 averages the two evaluated labels, and healthy error is the share of healthy images assigned any other label.
+
+| Seed | Accuracy control → augmentation | Macro-F1 control → augmentation | Healthy error control → augmentation |
+|---|---:|---:|---:|
+| 2345 | 74.73% → 74.64% | 0.8050 → 0.7955 | 44.57% → 46.12% |
+| 3456 | 76.71% → 78.79% | 0.8321 → 0.8525 | 39.15% → 34.50% |
+
+Mean accuracy across the two seeds rose from 75.72% to 76.71%, with the gain concentrated in seed 3456. Augmentation stays a candidate. Healthy error remains high, the comparison covers two seeds and two apple labels, and overlap with previous datasets remains unchecked. This result does not justify changing the serving default or selecting the best seed on these images.
+
+The status and log checks used two additional read-only Kaggle CLI operations, bringing the recorded total to 11, including one submission. Remaining quota is unknown.
+
 ### PlantDoc image audit · 2026-12-18
 
 [Executed notebook](../notebooks/PlantDoc_EDA.ipynb) on the local raw PlantDoc train and test folders with Pillow, SHA-256 and seed 42 for sampling. All 2,572 images decoded across 28 labels and 13 crop tokens. Folder counts ranged from 2 to 191. There were 12 extra byte-identical copies, 11 digest groups spanning splits and 9 spanning labels. These groups may overlap. Both splits are evaluation data. Review conflicting labels before interpreting errors and keep the committed benchmark unchanged. Hashes miss re-encodings and this audit does not check other datasets.
